@@ -1,0 +1,94 @@
+// 개발용 헤드리스 시나리오(window.__jungle 조작). ?script=<이름>&...
+//   drive&sx=0&sy=1&t=3        : 조이스틱 주입 t초
+//   visit&sp=elephant          : 차를 해당 동물 12m 앞으로 옮기고 바라보게
+//   tap&sp=monkey              : visit 후 그 동물을 화면에서 탭
+//   ride                       : 원숭이·앵무새·플라밍고를 차례로 태움
+//   honk&sp=zebra              : visit 후 경적
+import * as THREE from 'three';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 헤드리스에선 RAF가 드물게 돌므로 게임 프레임을 직접 진행
+const frames = async (n) => { for (let i = 0; i < n; i++) window.__jungle.frame(1 / 60); };
+
+function visit(J, sp) {
+  const a = J.animals.find((x) => x.species === sp);
+  const ang = Math.atan2(J.island.spawn.x - a.x, J.island.spawn.z - a.z);
+  J.car.x = a.x + Math.sin(ang) * 12;
+  J.car.z = a.z + Math.cos(ang) * 12;
+  J.car.yaw = Math.atan2(a.x - J.car.x, a.z - J.car.z);
+  J.car._init = false;
+  J.cam.yaw = J.car.yaw;
+  return a;
+}
+function tap(J, a) {
+  const m = J.models.get(a.uid);
+  const v = new THREE.Vector3();
+  m.parts.body.getWorldPosition(v);
+  v.project(J.camera);
+  const r = document.querySelector('canvas').getBoundingClientRect();
+  J.tapAt(r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height);
+}
+
+export async function run(p) {
+  await sleep(300);
+  const J = window.__jungle;
+  const s = p.get('script');
+  if (s === 'drive') {
+    J.debug.stick = { x: Number(p.get('sx') || 0), y: Number(p.get('sy') || 1) };
+    await sleep(Number(p.get('t') || 3) * 1000);
+    J.debug.stick = null;
+  } else if (s === 'visit') {
+    visit(J, p.get('sp'));
+  } else if (s === 'tap') {
+    const a = visit(J, p.get('sp'));
+    await frames(20);
+    tap(J, a);
+    await sleep(Number(p.get('t') || 0.8) * 1000);
+  } else if (s === 'ride') {
+    for (const sp of ['monkey', 'parrot', 'flamingo']) {
+      const a = visit(J, sp);
+      await frames(20);
+      tap(J, a);
+      (window.__taps ||= []).push([sp, J.debug.lastTap, a.state, Math.round(Math.hypot(a.x - J.car.x, a.z - J.car.z))]);
+      await frames(50);
+    }
+    J.car.x = J.island.spawn.x; J.car.z = J.island.spawn.z; J.car._init = false;
+    J.cam.orbitYaw = Number(p.get('oy') || 1.9); J.cam.orbitPitch = Number(p.get('op') || 0.15); J.cam.sinceDrag = -99;
+    await frames(60);
+  } else if (s === 'multi') {
+    // 조이스틱(id 1) 누른 채 캔버스 드래그(id 2) + 동물 탭(id 3)
+    const joy = document.querySelector('.jungle-joystick');
+    const cv = document.querySelector('canvas');
+    const jr = joy.getBoundingClientRect();
+    const pe = (t, el, id, x, y) => el.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true, isPrimary: id === 1 }));
+    pe('pointerdown', joy, 1, jr.left + jr.width / 2, jr.top + 10);
+    await frames(30);
+    const yaw0 = J.cam.orbitYaw;
+    pe('pointerdown', cv, 2, 600, 300);
+    for (let i = 1; i <= 10; i++) { pe('pointermove', cv, 2, 600 + i * 15, 300); await frames(2); }
+    const dragOk = J.cam.orbitYaw !== yaw0 && J.input.joyId === 1;
+    pe('pointerup', cv, 2, 750, 300);
+    const a = visit(J, 'giraffe');
+    await frames(20);
+    const m = J.models.get(a.uid); const v = new THREE.Vector3(); m.parts.body.getWorldPosition(v); v.project(J.camera);
+    const r = cv.getBoundingClientRect();
+    const tx = r.left + ((v.x + 1) / 2) * r.width, ty = r.top + ((1 - v.y) / 2) * r.height;
+    pe('pointerdown', cv, 3, tx, ty); pe('pointerup', cv, 3, tx, ty);
+    const tapOk = J.debug.lastTap === 'giraffe' && J.input.joyId === 1;
+    await frames(30);
+    const moving = J.car.speed > 1;
+    pe('pointerup', joy, 1, jr.left + jr.width / 2, jr.top + 10);
+    await frames(5);
+    (window.__taps ||= []).push({ dragOk, tapOk, moving, joyReleased: J.input.joyId === null });
+  } else if (s === 'honk') {
+    visit(J, p.get('sp') || 'zebra');
+    await frames(20);
+    J.doHonk();
+    J.debug.stick = { x: 0.6, y: 1 };
+    await sleep(1500);
+  }
+  const st = document.createElement('pre');
+  st.id = 'status';
+  st.textContent = JSON.stringify(window.__taps || []) + JSON.stringify(J.animals.filter((a) => a.state !== 'idle' && a.state !== 'wander').map((a) => [a.species, a.state, a.action, a.slot]));
+  document.body.appendChild(st);
+  window.__done = true;
+}

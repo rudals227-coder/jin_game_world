@@ -18,7 +18,12 @@
     showroom(app, params);
   } else {
     const { mount } = await import('../src/games/jungle/index.js');
+    // ?remount=N : 마운트/언마운트 N회 반복(WebGL 컨텍스트 누수 검사)
+    const n = Number(params.get('remount') || 0);
+    for (let i = 0; i < n; i++) { const u = mount(app); window.__jungle.frame(1 / 60); u(); }
+    if (n) console.log('REMOUNT_OK', n, 'children', app.children.length);
     window.__unmount = mount(app);
+    if (params.get('script')) (await import('./scripts.js')).run(params);
   }
 </script>
 </body>

@@ -43,7 +43,7 @@ export function buildWorld(island, renderer) {
   scene.add(buildRocks(island, rng));
 
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const SUN_OFFSET = new THREE.Vector3(60, 100, 40);
   function update(focus) {
@@ -109,7 +109,7 @@ function buildPond(p) {
   const geo = new THREE.CircleGeometry(p.r * 1.25, 40);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#3fa7c9', transparent: true, opacity: 0.8, roughness: 0.2 }));
-  mesh.position.set(p.x, 0.3, p.z);
+  mesh.position.set(p.x, 0.05, p.z);
   mesh.receiveShadow = true;
   return mesh;
 }

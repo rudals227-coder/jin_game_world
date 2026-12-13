@@ -140,7 +140,7 @@ export function generateIsland(seed) {
         const d = Math.hypot(x - p.x, z - p.z);
         if (d > p.r * 1.6) continue;
         const k = smoothstep(p.r * 1.6, p.r * 0.6, d);
-        heights[idx(i, j)] = heights[idx(i, j)] * (1 - k) + -1.0 * k;
+        heights[idx(i, j)] = heights[idx(i, j)] * (1 - k) + -0.6 * k; // 연못 바닥 -0.6m(차가 잠기지 않게 얕게)
       }
     }
   }
