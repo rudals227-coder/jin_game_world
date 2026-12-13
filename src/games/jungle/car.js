@@ -8,9 +8,9 @@ export const CAR = {
   decel: 6,
   turnRate: 1.8,
   radius: 2.0,
-  wheelRadius: 0.55,
-  wheelBase: 2.6,
-  track: 1.9,
+  wheelRadius: 0.47, // 사진 비율(carBricks WHEEL.radius 7.3플레이트)
+  wheelBase: 1.95, // 13스터드
+  track: 1.56, // 10.4스터드
 };
 
 const DEADZONE = 0.15;

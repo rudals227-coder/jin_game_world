@@ -8,11 +8,18 @@
 <style>html,body,#app{height:100%;margin:0}</style>
 </head>
 <body>
-<!-- 개발용: 덧셈 관문/허브 없이 정글 탐험만 바로 mount. 빌드 대상 아님(vite build 입력은 index.html뿐). -->
+<!-- 개발용: 덧셈 관문/허브 없이 정글 탐험만 바로 mount(?view=car 등은 쇼룸). 빌드 대상 아님. -->
 <div id="app"></div>
 <script type="module">
-  import { mount } from '../src/games/jungle/index.js';
-  window.__unmount = mount(document.getElementById('app'));
+  const params = new URLSearchParams(location.search);
+  const app = document.getElementById('app');
+  if (params.get('view')) {
+    const { showroom } = await import('./showroom.js');
+    showroom(app, params);
+  } else {
+    const { mount } = await import('../src/games/jungle/index.js');
+    window.__unmount = mount(app);
+  }
 </script>
 </body>
 </html>
