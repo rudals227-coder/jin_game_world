@@ -6,6 +6,8 @@ import { buildCar, updateCarModel } from '../src/games/jungle/models/car.js';
 import { generateIsland, heightAt, typeAt, T } from '../src/games/jungle/island.js';
 import { buildWorld } from '../src/games/jungle/world.js';
 import { createCar, stepCar } from '../src/games/jungle/car.js';
+import { buildAnimal, animateAnimal } from '../src/games/jungle/models/animals.js';
+import { SPECIES_IDS } from '../src/games/jungle/animals.js';
 
 export function showroom(root, params) {
   const W = root.clientWidth, H = root.clientHeight;
@@ -17,7 +19,34 @@ export function showroom(root, params) {
   const cam = new THREE.PerspectiveCamera(params.get('view') === 'car' ? 30 : 55, W / H, 0.1, 3000);
   let scene;
 
-  if (params.get('view') === 'car') {
+  if (params.get('view') === 'animals') {
+    // ?view=animals&act=<동작명>&p=0.5 : 10종 일렬 진열, 같은 동작/반응을 진행도 p에서 정지
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color('#cfe8f5');
+    scene.add(new THREE.HemisphereLight('#ffffff', '#88a070', 2.2));
+    const sun = new THREE.DirectionalLight('#ffffff', 2.4);
+    sun.position.set(5, 10, 8);
+    scene.add(sun);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), new THREE.MeshStandardMaterial({ color: '#8cc152' }));
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+    const only = params.get('only');
+    const ids = only ? only.split(',') : SPECIES_IDS;
+    const xs = [0, 4.2, 8, 11.2, 14, 16.8, 18.6, 21.4, 25.4, 28.6];
+    ids.forEach((id, i) => {
+      const m = buildAnimal(id);
+      m.group.position.set(only ? i * 4 : xs[i], 0, 0);
+      m.group.rotation.y = Number(params.get('yaw') || 0.6);
+      scene.add(m.group);
+      const act = params.get('act');
+      const a = { species: id, uid: i, x: 0, z: 0, state: act ? 'action' : (params.get('state') || 'idle'), action: act };
+      animateAnimal(m, a, 0, 0, null);
+      if (act) { m._t = 0; const fx = { spawnWater() {}, spawnBubbles() {} }; const p = Number(params.get('p') || 0.5); const steps = 30; for (let k = 0; k < steps; k++) animateAnimal(m, a, k, (p * 2.5) / steps, fx); }
+    });
+    const cx = only ? (ids.length - 1) * 2 : 14.3;
+    cam.position.set(cx, Number(params.get('cy') || 5), Number(params.get('cz') || 17));
+    cam.lookAt(cx, 1.2, 0);
+  } else if (params.get('view') === 'car') {
     scene = new THREE.Scene();
     scene.background = new THREE.Color('#e9e9e6');
     scene.add(new THREE.HemisphereLight('#ffffff', '#b0b0a8', 2.4));
