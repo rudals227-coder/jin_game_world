@@ -13,9 +13,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run dev -- --host` — **아이패드 테스트용**. 출력된 Network URL(`http://<PC-LAN-IP>:5173`)을 같은 와이파이의 아이패드 Safari로 접속. Windows 방화벽에서 Node의 사설망 접근 허용 필요.
 - `npm run build` — `dist/`에 정적 빌드
 - `npm run preview` — 빌드 결과 로컬 확인
+- `npm test` — 단위 테스트(Node 내장 `node:test`, `src/**/*.test.js`). 추가 의존성 없음.
 - 배포: `dist/`를 정적 호스팅(GitHub Pages 등)에 업로드. `vite.config.js`의 `base: './'` 덕분에 서브경로 호스팅에서도 자산 경로가 유지된다.
 
-테스트 러너는 아직 없음. 모델 로직(`games/*/puzzle.js`, `editor.js`)은 캔버스에 의존하지 않는 순수 함수라 단위 테스트를 붙이기 쉽다.
+테스트는 순수 모델 파일 옆에 `*.test.js`로 둔다(현재 `games/jungle/`). 모델 로직(`games/*/puzzle.js`, `editor.js` 등)은 캔버스에 의존하지 않는 순수 함수라 단위 테스트를 붙이기 쉽다.
+
+개발용 `dev/jungle.html`(+`dev/showroom.js`, `dev/scripts.js`, `dev/shot.sh`)은 관문을 건너뛰고 정글 게임·모델 쇼룸을 바로 띄우는 하네스다. 빌드에 포함되지 않는다.
 
 ## Architecture
 
@@ -71,6 +74,17 @@ export function mount(container) {
 ### 참조 구현: 광산 채굴(`src/games/mining/`)
 
 팩맨 스타일 격자 미로 게임. `maze.js`(순수 모델: 타일 상수·ASCII 레벨 파싱·`passable`/`isDiggable`/`collectAt`/`dig`/`gemsRemaining`)와 `index.js`(뷰) 분리. 이동은 **격자 정렬 + 방향 버퍼링**: 엔티티는 셀 단위 float 좌표로 인접 셀 중심(`target`)을 향해 이동, 중심 도달 시에만 방향 재결정(`want`). 몬스터 AI는 교차로에서 그리디(추적)/랜덤(배회), 후진 금지. 조작은 `.dpad`(십자, styles.css) — pointerdown으로 `want` 설정(누른 방향 유지) + 키보드. 벽 파기(`%`)가 팩맨 대비 차별 기능.
+
+### 참조 구현: 정글 탐험(`src/games/jungle/`)
+
+**three.js 3D 게임** 예제. 이 프로젝트에서 유일하게 외부 런타임 의존성(`three`)을 쓰며, 게임 모듈이 동적 import되므로 three는 이 게임 청크에만 들어간다(허브 번들에 없음).
+- **순수 모델(three 모름, 테스트 있음)**: `island.js`(시드 기반 섬 생성: 높이맵·지형 종류·연못·나무·바위·스폰, `heightAt`/`typeAt`), `car.js`(아케이드 차 물리: 경사·물·충돌·끼임 복구, `stickToYaw`), `animals.js`(10종 스폰·반응·비켜서기·터치 행동·탑승·경적), `carBricks.js`(진이 블록 차를 브릭 단위 데이터로).
+- **뷰**: `world.js`(지형 메시·바다·하늘·안개·나무 인스턴싱·그림자), `models/`(브릭 그룹 빌더, 차, 블록 동물과 행동 애니메이션), `index.js`(입력·카메라·루프·탭 레이캐스트·파티클).
+- 좌표: 미터, 섬 중심 원점, 지면 x–z, 전방 `(sin yaw, cos yaw)`, three에서 `rotation.y = yaw`.
+- **조이스틱**: 누르는 순간의 카메라 방향을 고정(latch)해 "민 쪽이 가는 쪽". 아래로 당기면 후진이 아니라 돌아서 감. 조이스틱·캔버스 드래그·탭은 pointerId로 분리(멀티터치).
+- **정리 필수**: unmount에서 루프 정지, 리스너 해제, `disposeScene` + `disposeBrickCache` + `renderer.dispose()` + `renderer.forceContextLoss()` — 안 하면 허브 왕복 시 WebGL 컨텍스트가 샌다.
+- **소리**: 동물 울음은 실제 녹음(`sounds/*.mp3`, 출처 `sounds/CREDITS.md` + 게임 내 ⓘ). `engine/audio.js`의 `getAudioContext()`로 공유 컨텍스트·음소거를 따른다. 엔진·물보라·경적은 합성.
+- 품질 안전장치: 2초 평균 프레임 > 22ms면 pixelRatio를 2→1.5→1.25→1로 낮춤.
 
 ## iPad Safari 규약 (전 게임 공통)
 
