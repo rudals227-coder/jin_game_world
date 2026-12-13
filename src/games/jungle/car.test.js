@@ -51,13 +51,15 @@ test('slower uphill, faster downhill', () => {
 
 test('never enters deep water, splashes and slows in shallow', () => {
   const car = createCar({ x: 0, z: 0, yaw: 0 });
-  let splashes = 0;
+  let splashes = 0, wet = 0;
   drive(coast, car, 10, undefined, (ev) => {
     assert.notEqual(coast.typeAt(car.x, car.z), T.DEEP);
     if (ev.splash) splashes++;
     if (coast.typeAt(car.x, car.z) === T.SHALLOW) {
       assert.ok(car.inWater);
-      assert.ok(car.speed <= 0.35 * CAR.maxSpeed + 0.01, `water speed ${car.speed}`);
+      wet += DT;
+      // 물에 들어가면 1초 안에 부드럽게 상한(35%)까지 감속
+      if (wet > 1) assert.ok(car.speed <= 0.35 * CAR.maxSpeed + 0.01, `water speed ${car.speed}`);
     }
   });
   assert.equal(splashes, 1);
@@ -106,4 +108,27 @@ test('coasts to a stop without input and tracks terrain height', () => {
   drive(slope(10), c2, 1);
   assert.ok(Math.abs(c2.y - slope(10).heightAt(c2.x, c2.z)) < 0.2);
   assert.ok(c2.pitch > 0.1, `pitch ${c2.pitch}`); // 오르막에서 앞이 들림
+});
+
+// 리뷰 Important #1: 바다 쪽으로 계속 밀면 보이지 않는 벽에 '쾅' 멈추고 끼임 복구로 순간이동을 반복하던 문제
+test('driving into the sea slows gradually and never teleports back', () => {
+  const beach = {
+    heightAt: (x, z) => (20 - z) * 0.3, // 내리막 해변: z=20 수면, z=24 깊은 물
+    typeAt: (x, z) => {
+      const h = (20 - z) * 0.3;
+      return h < -1.2 ? T.DEEP : h < 0 ? T.SHALLOW : h < 1 ? T.BEACH : T.FIELD;
+    },
+    obstacles: [],
+  };
+  const car = createCar({ x: 0, z: 0, yaw: 0 });
+  let prev = 0, maxDrop = 0, recovered = 0;
+  drive(beach, car, 12, { targetYaw: 0, throttle: 1 }, (ev) => {
+    if (ev.recovered) recovered++;
+    maxDrop = Math.max(maxDrop, prev - car.speed);
+    prev = car.speed;
+    assert.notEqual(beach.typeAt(car.x, car.z), T.DEEP);
+  });
+  assert.equal(recovered, 0, 'no stuck-recovery jumps at the shore');
+  assert.ok(maxDrop < 0.5, `speed dropped ${maxDrop.toFixed(2)} m/s in one frame`);
+  assert.ok(car.speed < 0.5, `comes to rest, speed ${car.speed}`);
 });

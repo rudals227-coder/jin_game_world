@@ -20,7 +20,8 @@ export function getAudioContext() {
 // 사용자 제스처(첫 탭)에서 호출 → iOS/Safari 오디오 잠금 해제.
 export function resumeAudio() {
   const c = getCtx();
-  if (c && c.state === 'suspended') c.resume();
+  // 'interrupted'는 WebKit 전용 상태(전화·Siri 등 끼어든 뒤)
+  if (c && (c.state === 'suspended' || c.state === 'interrupted')) c.resume();
 }
 
 export function isMuted() {

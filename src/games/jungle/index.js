@@ -12,6 +12,7 @@ import { buildWorld } from './world.js';
 import { buildCar, updateCarModel } from './models/car.js';
 import { buildAnimal, animateAnimal } from './models/animals.js';
 import { disposeBrickCache } from './models/brick.js';
+import { createQualityMonitor } from './quality.js';
 
 const CAM_DIST = 9;
 const CAM_HEIGHT = 4.5;
@@ -98,7 +99,11 @@ export function mount(container) {
   // ---------- 소리 ----------
   loadAnimalSounds();
   const engine = createEngineSound();
-  const onVisibility = () => { if (document.hidden) engine.silence(); };
+  const quality = createQualityMonitor();
+  const onVisibility = () => {
+    if (document.hidden) engine.silence();
+    else quality.reset(); // 복귀 직후 프레임은 품질 판단에서 제외
+  };
   document.addEventListener('visibilitychange', onVisibility);
 
   // ---------- 입력 상태 ----------
@@ -106,8 +111,8 @@ export function mount(container) {
   const input = { stick: { x: 0, y: 0 }, latchedYaw: 0, joyId: null, keys: new Set(), keyLatched: false };
   const cam = { yaw: island.spawn.yaw, orbitYaw: 0, orbitPitch: 0, sinceDrag: 99 };
   const pointers = new Map(); // 캔버스 포인터: id → {x0,y0,x,y,t0,drag}
-  let audioUnlocked = false;
-  const unlock = () => { if (!audioUnlocked) { resumeAudio(); audioUnlocked = true; } };
+  // 제스처마다 재개 시도: iOS는 앱 전환·전화 등으로 컨텍스트가 다시 suspended/interrupted 될 수 있음
+  const unlock = () => resumeAudio();
 
   const viewYaw = () => cam.yaw + cam.orbitYaw;
 
@@ -253,7 +258,6 @@ export function mount(container) {
 
   // ---------- 루프 ----------
   let time = 0;
-  let frameAcc = 0, frameN = 0;
   const carInput = { targetYaw: null, throttle: 0 };
 
   function readStick() {
@@ -313,7 +317,7 @@ export function mount(container) {
       m.group.visible = near;
       if (!near) continue;
       m.group.position.set(a.x, animalY(a), a.z);
-      m.group.rotation.y = a.yaw;
+      m.group.rotation.set(0, a.yaw, 0); // 차에서 내릴 때 남은 기울기 제거
       animateAnimal(m, a, time, dt, fx);
     }
     particles.update(dt);
@@ -337,17 +341,11 @@ export function mount(container) {
 
     renderer.render(scene, camera);
 
-    // 품질 안전장치: 2초 평균 프레임 > 22ms면 해상도 배율 한 단계 낮춤
-    frameAcc += rawDt;
-    frameN++;
-    if (frameAcc >= 2) {
-      if (frameAcc / frameN > 0.022 && pixelStep < PIXEL_STEPS.length - 1) {
-        pixelStep++;
-        renderer.setPixelRatio(PIXEL_STEPS[pixelStep]);
-        resize();
-      }
-      frameAcc = 0;
-      frameN = 0;
+    // 품질 안전장치(quality.js): 지속적으로 느릴 때만 해상도 배율 한 단계 낮춤
+    if (quality.sample(rawDt) && pixelStep < PIXEL_STEPS.length - 1) {
+      pixelStep++;
+      renderer.setPixelRatio(PIXEL_STEPS[pixelStep]);
+      resize();
     }
   };
   const loop = createLoop(update);
@@ -362,7 +360,7 @@ export function mount(container) {
   }
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__jungle = { island, car, animals, cam, debug, tapAt, models, camera, doHonk, frame: update, input };
+  if (import.meta.env?.DEV) window.__jungle = { island, car, animals, cam, debug, tapAt, models, camera, doHonk, frame: update, input, carModel };
 
   return function unmount() {
     loop.stop();

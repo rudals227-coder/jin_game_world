@@ -94,6 +94,32 @@ export async function run(p) {
     (window.__taps ||= []).push({ loaded: snd.loadedSounds().sort(), ctx: audio.getAudioContext()?.state, errs });
   } else if (s === 'credits') {
     document.querySelector('[aria-label="소리 출처"]').click();
+  } else if (s === 'unlock') {
+    // 리뷰 #3: 제스처마다 오디오 재개를 시도해야 함(앱 전환 후 suspended/interrupted 복구)
+    const audio = await import('../src/engine/audio.js');
+    const c = audio.getAudioContext();
+    let calls = 0;
+    const orig = c.resume.bind(c);
+    Object.defineProperty(c, 'state', { configurable: true, get: () => 'interrupted' });
+    c.resume = () => { calls++; return orig(); };
+    const cv = document.querySelector('canvas');
+    for (let i = 0; i < 3; i++) {
+      cv.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, clientX: 10, clientY: 10, bubbles: true }));
+      cv.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, clientX: 10, clientY: 10, bubbles: true }));
+    }
+    (window.__taps ||= []).push({ resumeCalls: calls });
+  } else if (s === 'leave') {
+    // 리뷰 #4: 기운 차에서 내린 동물이 계속 기울어져 있으면 안 됨
+    const a = visit(J, 'monkey');
+    await frames(20);
+    tap(J, a);
+    await frames(50);
+    const m = J.models.get(a.uid);
+    J.carModel.group.rotation.set(-0.3, J.car.yaw, -0.25, 'YXZ');
+    J.carModel.group.updateMatrixWorld(true);
+    J.tapAt(...(() => { const v = new THREE.Vector3(); m.parts.body.getWorldPosition(v); v.project(J.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; })());
+    await frames(30);
+    (window.__taps ||= []).push({ state: a.state, rx: +m.group.rotation.x.toFixed(3), rz: +m.group.rotation.z.toFixed(3) });
   } else if (s === 'honk') {
     visit(J, p.get('sp') || 'zebra');
     await frames(20);

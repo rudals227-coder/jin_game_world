@@ -14,6 +14,8 @@ export const CAR = {
 };
 
 const DEADZONE = 0.15;
+const WATER_BRAKE = 12; // m/s², 물·해안 제동
+const LOOKAHEAD = 14; // m, 22m/s에서도 멈출 수 있는 거리
 const MAX_DT = 0.05;
 const WATER_CAP = 0.35;
 const STUCK_TIME = 1.5;
@@ -83,8 +85,20 @@ export function stepCar(car, input, world, dt) {
   const slopeFactor = Math.min(1.6, Math.max(0.25, 1 - grade * 1.5));
 
   let target = throttle * CAR.maxSpeed * slopeFactor * turnFactor;
+  let decel = CAR.decel;
+  // 바다: 앞쪽 깊은 물까지 남은 거리로 제동 가능한 속도를 구해 미리 부드럽게 멈춤(보이지 않는 벽 방지)
+  const deepDist = distToDeep(car, fx, fz, typeAt);
+  car.atShore = deepDist < Infinity && deepDist < 1.5;
+  if (deepDist < Infinity) {
+    target = Math.min(target, Math.sqrt(2 * WATER_BRAKE * Math.max(0, deepDist - 1)));
+    decel = WATER_BRAKE;
+  }
+  if (car.inWater) {
+    target = Math.min(target, CAR.maxSpeed * WATER_CAP);
+    decel = WATER_BRAKE;
+  }
   if (car.speed < target) car.speed = Math.min(target, car.speed + CAR.accel * dt);
-  else car.speed = Math.max(target, car.speed - CAR.decel * dt);
+  else car.speed = Math.max(target, car.speed - decel * dt);
 
   // 이동 (깊은 물은 진입 불가)
   let nx = car.x + fx * car.speed * dt;
@@ -97,10 +111,7 @@ export function stepCar(car, input, world, dt) {
   }
   const wasInWater = car.inWater;
   car.inWater = isWater(typeAt(nx, nz));
-  if (car.inWater) {
-    car.speed = Math.min(car.speed, CAR.maxSpeed * WATER_CAP);
-    if (!wasInWater) ev.splash = true;
-  }
+  if (car.inWater && !wasInWater) ev.splash = true;
 
   // 장애물: 밀어내고 부드럽게 튕김
   for (const o of obstacles) {
@@ -120,7 +131,7 @@ export function stepCar(car, input, world, dt) {
   car.wheelSpin += (car.speed * dt) / CAR.wheelRadius;
 
   // 멈춤 복구
-  if (throttle > 0.5) {
+  if (throttle > 0.5 && !car.atShore) {
     if (Math.hypot(car.x - car.stuckRef.x, car.z - car.stuckRef.z) > STUCK_DIST) {
       car.stuckRef = { x: car.x, z: car.z };
       car.stuckTime = 0;
@@ -135,6 +146,14 @@ export function stepCar(car, input, world, dt) {
 
   settle(car, heightAt, dt);
   return ev;
+}
+
+// 진행 방향으로 0.5m 간격, 최대 LOOKAHEAD m까지 살펴 깊은 물까지의 거리(없으면 Infinity)
+function distToDeep(car, fx, fz, typeAt) {
+  for (let d = 0.5; d <= LOOKAHEAD; d += 0.5) {
+    if (typeAt(car.x + fx * d, car.z + fz * d) === T.DEEP) return d;
+  }
+  return Infinity;
 }
 
 function recover(car, { typeAt, obstacles }) {
