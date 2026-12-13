@@ -4,6 +4,7 @@
 //   tap&sp=monkey              : visit 후 그 동물을 화면에서 탭
 //   ride                       : 원숭이·앵무새·플라밍고를 차례로 태움
 //   honk&sp=zebra              : visit 후 경적
+//   place&at=cave|tunnel|valley|fall|inner|ford|arch|peak : 개정 2 장소로 차를 옮겨 바라보게
 import * as THREE from 'three';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 헤드리스에선 RAF가 드물게 돌므로 게임 프레임을 직접 진행
@@ -18,6 +19,21 @@ function visit(J, sp) {
   J.car._init = false;
   J.cam.yaw = J.car.yaw;
   return a;
+}
+function place(J, at) {
+  const I = J.island, c = I.cave, v = I.valley;
+  const look = (x, z, tx, tz) => { J.car.x = x; J.car.z = z; J.car.yaw = Math.atan2(tx - x, tz - z); };
+  const fo = I.waterfalls.find((w) => w.kind === 'outer'), fi = I.waterfalls.find((w) => w.kind === 'inner');
+  if (at === 'cave') look(c.bx + c.ux * 8, c.bz + c.uz * 8, c.ax, c.az);
+  else if (at === 'tunnel') look((c.ax + c.bx) / 2 + c.ux * 3, (c.az + c.bz) / 2 + c.uz * 3, c.ax, c.az);
+  else if (at === 'valley') look(c.ax, c.az, v.x, v.z);
+  else if (at === 'fall') { const d = Math.hypot(fo.x1 - fo.x0, fo.z1 - fo.z0); look(fo.x1 + (fo.x1 - fo.x0) / d * 26, fo.z1 + (fo.z1 - fo.z0) / d * 26, fo.x1, fo.z1); }
+  else if (at === 'inner') look(v.x, v.z, fi.x1, fi.z1);
+  else if (at === 'ford') { const p = I.river.pts[I.river.fords[0]]; look(p.x + p.nx * 14, p.z + p.nz * 14, p.x, p.z); }
+  else if (at === 'arch') { const a = I.arches[0]; look(a.x - Math.sin(a.yaw) * 14, a.z - Math.cos(a.yaw) * 14, a.x, a.z); }
+  else if (at === 'peak') { const pk = [...I.peaks].sort((a, b) => b.h - a.h)[0]; look(pk.x, pk.z, v.x, v.z); }
+  J.car._init = false;
+  J.cam.yaw = J.car.yaw;
 }
 function tap(J, a) {
   const m = J.models.get(a.uid);
@@ -36,6 +52,11 @@ export async function run(p) {
     J.debug.drive = { steer: Number(p.get('steer') || 0), throttle: Number(p.get('thr') || 1) };
     await sleep(Number(p.get('t') || 3) * 1000);
     J.debug.drive = null;
+  } else if (s === 'place') {
+    place(J, p.get('at'));
+    await frames(150);
+    const m = J.mood || {};
+    (window.__taps ||= []).push({ at: p.get('at'), valley: m.valley?.toFixed(2), cave: m.cave?.toFixed(2), y: J.car.y.toFixed(1) });
   } else if (s === 'visit') {
     visit(J, p.get('sp'));
   } else if (s === 'tap') {

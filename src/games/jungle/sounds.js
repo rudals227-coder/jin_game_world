@@ -132,6 +132,8 @@ export function createEngineSound() {
   const intake = loopNoise('bandpass', 1900, 0.7);
   const road = loopNoise('lowpass', 420, 0.7);
   const water = loopNoise('bandpass', 1400, 0.8);
+  const fallLow = loopNoise('lowpass', 650, 0.5); // 폭포: 낮은 웅웅 + 쏴아
+  const fallHigh = loopNoise('bandpass', 2600, 0.6);
   // 정글 벌레(고음 노이즈를 느리게 떨게)
   const bug = loopNoise('bandpass', 4800, 7);
   const bl = c.createOscillator(), blg = c.createGain();
@@ -173,7 +175,7 @@ export function createEngineSound() {
 
   let stopped = false, birdT = 2, t0 = 0;
   return {
-    update({ rpm, load, speed, water: wet, rough }, dt) {
+    update({ rpm, load, speed, water: wet, rough, fall = 0, cave = 0 }, dt) {
       if (stopped) return;
       const t = c.currentTime;
       t0 += dt;
@@ -189,8 +191,11 @@ export function createEngineSound() {
       const mv = Math.min(1, speed / 5);
       road.g.gain.setTargetAtTime((wet ? 0 : 1) * Math.min(1, speed / 14) * (0.06 + 0.08 * rough), t, 0.1);
       water.g.gain.setTargetAtTime(wet ? mv * (0.14 + 0.1 * Math.sin(t0 * 11)) : 0, t, 0.05);
+      fallLow.g.gain.setTargetAtTime(fall * fall * 0.28, t, 0.15);
+      fallHigh.g.gain.setTargetAtTime(fall * fall * 0.07, t, 0.15);
+      bug.g.gain.value = 0.014 * (1 - cave); // 동굴 안은 조용
       birdT -= dt;
-      if (birdT < 0) { if (!isMuted()) bird(); birdT = 1.5 + Math.random() * 4; }
+      if (birdT < 0) { if (!isMuted() && cave < 0.5) bird(); birdT = 1.5 + Math.random() * 4; }
     },
     shift() {
       if (stopped || isMuted()) return;

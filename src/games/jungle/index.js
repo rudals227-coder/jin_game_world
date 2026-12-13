@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createLoop } from '../../engine/loop.js';
 import { createMuteButton, resumeAudio } from '../../engine/audio.js';
-import { T, generateIsland, heightAt, typeAt } from './island.js';
+import { T, generateIsland, heightAt, typeAt, valleyFactor, caveFactor } from './island.js';
 import { CAR, createCar, stepCar } from './car.js';
 import { loadAnimalSounds, playAnimal, createEngineSound, playSplash, playHorn, CREDITS } from './sounds.js';
 import { spawnAnimals, stepAnimals, pokeAnimal, honk } from './animals.js';
@@ -96,6 +96,15 @@ export function mount(container) {
   const car = createCar(island.spawn);
   const carModel = buildCar();
   scene.add(carModel.group);
+  // 전조등(동굴·어두운 골짜기에서 켜짐)
+  const headlights = [-0.55, 0.55].map((side) => {
+    const l = new THREE.SpotLight('#fff3d6', 0, 38, 0.55, 0.5, 1.2);
+    l.position.set(side, 1.0, 1.9);
+    l.target.position.set(side * 1.5, 0, 14);
+    carModel.group.add(l, l.target);
+    return l;
+  });
+  const mood = { valley: 0, cave: 0 };
 
   const animals = spawnAnimals(island, seed);
   const models = new Map();
@@ -298,7 +307,14 @@ export function mount(container) {
     const ground = typeAt(island, car.x, car.z);
     const rough = ground === T.FOREST ? 1 : ground === T.HILL ? 0.7 : ground === T.FIELD ? 0.4 : 0.15;
     if (stepGearbox(gearbox, car.speed, carInput.throttle, dt).shifted) engine.shift();
-    engine.update({ rpm: gearbox.rpm, load: carInput.throttle !== 0 ? 1 : 0, speed: sp, water: car.inWater, rough }, dt);
+    // 분위기(골짜기·동굴)는 부드럽게 바뀜
+    const kv = Math.min(1, dt * 2.5);
+    mood.valley += (valleyFactor(island, car.x, car.z) - mood.valley) * kv;
+    mood.cave += (caveFactor(island, car.x, car.z) - mood.cave) * kv;
+    for (const l of headlights) l.intensity = 60 * Math.max(mood.cave, mood.valley * 0.35);
+    let fall = 0;
+    for (const w of island.waterfalls) fall = Math.max(fall, 1 - Math.min(1, Math.max(0, (Math.hypot(car.x - w.x1, car.z - w.z1) - 8) / 70)));
+    engine.update({ rpm: gearbox.rpm, load: carInput.throttle !== 0 ? 1 : 0, speed: sp, water: car.inWater, rough, fall, cave: mood.cave }, dt);
     // 울퉁불퉁한 땅일수록 차체가 덜덜 떨림
     const shake = Math.min(1, sp / 4) * (0.012 + 0.018 * rough) + (sp < 0.3 && carInput.throttle > 0 ? 0.006 : 0);
     carModel.body.rotation.set(Math.sin(time * 13) * shake * 0.6, 0, Math.sin(time * 17) * shake);
@@ -362,11 +378,15 @@ export function mount(container) {
       cam.orbitYaw = lerpAngle(cam.orbitYaw, 0, Math.min(1, dt * 1.5));
       cam.orbitPitch += (0 - cam.orbitPitch) * Math.min(1, dt * 1.5);
     }
+    if (mood.cave > 0.05) {
+      cam.orbitYaw = lerpAngle(cam.orbitYaw, 0, Math.min(1, dt * 6 * mood.cave));
+      cam.orbitPitch += (0 - cam.orbitPitch) * Math.min(1, dt * 6 * mood.cave);
+    }
     const vy = viewYaw();
-    const dist = CAM_DIST * (1 + cam.orbitPitch * 0.3);
+    const dist = CAM_DIST * (1 + cam.orbitPitch * 0.3) * (1 - 0.35 * mood.cave);
     const cx = car.x - Math.sin(vy) * dist * Math.cos(cam.orbitPitch * 0.6);
     const cz = car.z - Math.cos(vy) * dist * Math.cos(cam.orbitPitch * 0.6);
-    let cy = car.y + CAM_HEIGHT + cam.orbitPitch * 6;
+    let cy = car.y + CAM_HEIGHT * (1 - 0.42 * mood.cave) + cam.orbitPitch * 6;
     cy = Math.max(cy, heightAt(island, cx, cz) + 1.5);
     camTarget.set(cx, cy, cz);
     if (camSnap) { camera.position.copy(camTarget); camSnap = false; }
@@ -376,7 +396,7 @@ export function mount(container) {
     camera.lookAt(car.x + hx * 2, car.y + 1.2, car.z + hz * 2);
     const fov = 60 + Math.abs(car.speed) * 0.7;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
-    world.update(car);
+    world.update(car, camera.position, dt, mood);
 
     renderer.render(scene, camera);
 
@@ -399,7 +419,7 @@ export function mount(container) {
   }
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__jungle = { island, car, animals, cam, debug, tapAt, models, camera, doHonk, frame: update, carModel };
+  if (import.meta.env?.DEV) window.__jungle = { island, car, animals, cam, debug, tapAt, models, camera, doHonk, frame: update, carModel, mood };
 
   return function unmount() {
     loop.stop();
