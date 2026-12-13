@@ -1,7 +1,7 @@
 // 진이 블록 차 — 아케이드식 물리(자전거 모델 조향). 순수 모델(three.js 모름).
 // yaw 전방 = (sin yaw, cos yaw) (x,z). 왼쪽 핸들(steer>0)이면 yaw 증가.
 // 입력: { steer: -1..1 (왼쪽 +), throttle: -1..1 (▲ +, ▼ 브레이크/후진 -) }
-import { T } from './island.js';
+import { T, CLIMB_LIMIT } from './island.js';
 
 export const CAR = {
   maxSpeed: 14,
@@ -53,6 +53,7 @@ export function createCar(spawn) {
     inWater: false,
     atShore: false,
     _touch: new Set(), // 지난 프레임에 닿아 있던 장애물
+    _cliff: false,
     _init: false,
   };
 }
@@ -139,6 +140,28 @@ export function stepCar(car, input, world, dt) {
     nx = car.x;
     nz = car.z;
   }
+  // 절벽: 너무 가파른 곳은 오르막 성분을 지움(등고선 방향으로만 미끄러짐) — 비스듬히 지그재그로도 못 오름
+  const gx = (heightAt(nx + 0.5, nz) - heightAt(nx - 0.5, nz)), gz = (heightAt(nx, nz + 0.5) - heightAt(nx, nz - 0.5));
+  const gm = Math.hypot(gx, gz);
+  let onCliff = false;
+  if (gm > CLIMB_LIMIT) {
+    const ux = gx / gm, uz = gz / gm; // 오르막 방향
+    const up = (nx - car.x) * ux + (nz - car.z) * uz;
+    if (up > 0) {
+      nx -= ux * up;
+      nz -= uz * up;
+      onCliff = true;
+      const head = Math.max(0, (fx * ux + fz * uz) * (Math.sign(car.speed) || 1));
+      if (!car._cliff) {
+        car.speed *= 1 - 0.85 * head * head;
+        if (head > 0.5) ev.bump = true;
+      } else {
+        const f = head * 12 * dt;
+        car.speed = Math.abs(car.speed) < f ? 0 : car.speed - Math.sign(car.speed) * f;
+      }
+    }
+  }
+  car._cliff = onCliff;
   const wasInWater = car.inWater;
   car.inWater = isWater(typeAt(nx, nz));
   if (car.inWater && !wasInWater) ev.splash = true;

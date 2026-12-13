@@ -192,3 +192,61 @@ test('coasts to a stop without input and tracks terrain height', () => {
   assert.ok(Math.abs(c2.y - slope(10).heightAt(c2.x, c2.z)) < 0.2);
   assert.ok(c2.pitch > 0.1, `pitch ${c2.pitch}`);
 });
+
+// 개정 2: 너무 가파른 비탈(절벽)은 오를 수 없다 — 숨은 골짜기는 동굴로만 들어간다.
+const cliff = { heightAt: (x, z) => (z > 10 ? (z - 10) * 3 : 0), typeAt: () => T.FIELD, obstacles: [] };
+test('cannot drive up a cliff head-on', () => {
+  const car = createCar({ x: 0, z: 0, yaw: 0 });
+  drive(cliff, car, 6);
+  assert.ok(car.y < 2, `climbed to ${car.y.toFixed(2)}`);
+  assert.ok(car.z < 11.5, `z ${car.z.toFixed(2)}`);
+});
+test('cannot zig-zag up a cliff at a shallow angle', () => {
+  for (const yaw of [0.35, -0.35, 1.2, -1.2]) {
+    const car = createCar({ x: 0, z: 8, yaw });
+    drive(cliff, car, 8);
+    assert.ok(car.y < 2, `yaw ${yaw}: climbed to ${car.y.toFixed(2)}`);
+  }
+});
+test('still climbs a steep but legal hill (0.8 grade)', () => {
+  const hill = { heightAt: (x, z) => Math.max(0, z) * 0.8, typeAt: () => T.FIELD, obstacles: [] };
+  const car = createCar({ x: 0, z: -5, yaw: 0 });
+  drive(hill, car, 10);
+  assert.ok(car.z > 20, `only reached z ${car.z.toFixed(1)}`);
+});
+
+// 실제 섬: 동굴로는 골짜기에 들어가고, 능선 너머로는 못 들어감
+import { generateIsland, heightAt as islH, typeAt as islT, valleyFactor } from './island.js';
+function driveTo(isl, car, targets, seconds) {
+  const world = { heightAt: (x, z) => islH(isl, x, z), typeAt: (x, z) => islT(isl, x, z), obstacles: isl.solids };
+  let ti = 0;
+  for (let t = 0; t < seconds; t += DT) {
+    const g = targets[ti];
+    if (Math.hypot(g.x - car.x, g.z - car.z) < 4 && ti < targets.length - 1) ti++;
+    let d = Math.atan2(g.x - car.x, g.z - car.z) - car.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    stepCar(car, { steer: Math.max(-1, Math.min(1, d * 2)), throttle: 1 }, world, DT);
+  }
+}
+test('drives through the cave into the hidden valley (real islands)', () => {
+  for (const seed of [13, 7932, 15851, 23770, 31689, 39608]) {
+    const isl = generateIsland(seed), c = isl.cave, v = isl.valley;
+    const car = createCar({ x: c.bx + c.ux * 6, z: c.bz + c.uz * 6, yaw: Math.atan2(-c.ux, -c.uz) });
+    driveTo(isl, car, [{ x: c.bx, z: c.bz }, { x: c.ax, z: c.az }, { x: v.x, z: v.z }], 30);
+    assert.ok(valleyFactor(isl, car.x, car.z) > 0.9, `seed ${seed}: ended at valleyFactor ${valleyFactor(isl, car.x, car.z).toFixed(2)}`);
+  }
+});
+test('cannot get into the valley over the ridge', () => {
+  for (const seed of [13, 7932, 15851]) {
+    const isl = generateIsland(seed), c = isl.cave, v = isl.valley;
+    for (const turn of [1.2, 2.0, -1.2, -2.0]) {
+      // 동굴 반대쪽 여러 방향의 능선 밖에서 골짜기 중심을 향해 돌진
+      const a = Math.atan2(c.uz, c.ux) + turn;
+      const sx = v.x + Math.cos(a) * (v.r + 32), sz = v.z + Math.sin(a) * (v.r + 32);
+      if (islT(isl, sx, sz) === T.DEEP) continue;
+      const car = createCar({ x: sx, z: sz, yaw: Math.atan2(v.x - sx, v.z - sz) });
+      driveTo(isl, car, [{ x: v.x, z: v.z }], 20);
+      assert.ok(valleyFactor(isl, car.x, car.z) < 0.01, `seed ${seed} turn ${turn}: got in (y ${car.y.toFixed(1)})`);
+    }
+  }
+});

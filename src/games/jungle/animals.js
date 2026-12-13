@@ -78,8 +78,8 @@ export function spawnAnimals(island, seed) {
         x = near.x + Math.cos(a) * r;
         z = near.z + Math.sin(a) * r;
       } else {
-        x = (rng() * 2 - 1) * 180;
-        z = (rng() * 2 - 1) * 180;
+        x = (rng() * 2 - 1) * 240;
+        z = (rng() * 2 - 1) * 240;
       }
       if (!okSpot(id, x, z)) continue;
       if (centers.some((c) => Math.hypot(c.x - x, c.z - z) < GROUP_GAP)) continue;
