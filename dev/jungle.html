@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>jungle dev harness</title>
+<link rel="stylesheet" href="../src/styles.css" />
+<style>html,body,#app{height:100%;margin:0}</style>
+</head>
+<body>
+<!-- 개발용: 덧셈 관문/허브 없이 정글 탐험만 바로 mount. 빌드 대상 아님(vite build 입력은 index.html뿐). -->
+<div id="app"></div>
+<script type="module">
+  import { mount } from '../src/games/jungle/index.js';
+  window.__unmount = mount(document.getElementById('app'));
+</script>
+</body>
+</html>
