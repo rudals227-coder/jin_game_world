@@ -81,8 +81,9 @@ export function playAnimal(speciesId) {
   src.onended = () => { if (lastAnimal === src) lastAnimal = null; };
 }
 
-// 엔진: 점화 펄스(톱니+서브 사각+디튠 톱니)를 진폭변조·포화·저역통과 — rpm·부하에 따라 음색 변화.
-// 노면(흙길)·물 노이즈, 변속 시 순간 감쇠 + 딸깍, 가속을 놓을 때 고rpm이면 백파이어. 정글 새·벌레 소리 포함.
+// 엔진: 낮고 둥근 자동차 엔진음 — 기본음(rpm/60) 삼각파 + 한 옥타브 아래 사인(묵직함) + 약한 톱니(질감),
+// 얕은 떨림·부드러운 포화·낮은 저역통과. (높은 기본음·사각파·깊은 떨림·백파이어는 오토바이처럼 들려 뺌)
+// 노면(흙길)·물 노이즈, 변속 시 순간 감쇠. 정글 새·벌레 소리 포함.
 // update({ rpm, load, speed, water, rough }, dt), shift(), silence(), stop(). 음소거면 마스터 0.
 export function createEngineSound() {
   const c = getAudioContext();
@@ -112,18 +113,18 @@ export function createEngineSound() {
   };
   // 엔진 본체
   const sum = c.createGain(), am = c.createGain();
-  am.gain.value = 0.6;
+  am.gain.value = 0.85;
   const o1 = c.createOscillator(), o2 = c.createOscillator(), o3 = c.createOscillator(), lfo = c.createOscillator();
-  o1.type = 'sawtooth'; o2.type = 'square'; o3.type = 'sawtooth'; lfo.type = 'sine';
+  o1.type = 'triangle'; o2.type = 'sine'; o3.type = 'sawtooth'; lfo.type = 'sine';
   const g2 = c.createGain(), g3 = c.createGain(), lg = c.createGain();
-  g2.gain.value = 0.55; g3.gain.value = 0.35; lg.gain.value = 0.4;
+  g2.gain.value = 0.9; g3.gain.value = 0.12; lg.gain.value = 0.12;
   o1.connect(sum); o2.connect(g2).connect(sum); o3.connect(g3).connect(sum);
   lfo.connect(lg).connect(am.gain);
   sum.connect(am);
   const sh = c.createWaveShaper(), curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(2.8 * (i / 511.5 - 1));
+  for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(1.4 * (i / 511.5 - 1));
   sh.curve = curve;
-  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2.2; lp.frequency.value = 400;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.9; lp.frequency.value = 300;
   const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38;
   const eg = c.createGain(); eg.gain.value = 0;
   am.connect(sh).connect(lp).connect(hp).connect(eg).connect(master);
@@ -170,26 +171,24 @@ export function createEngineSound() {
     else for (let i = 0; i < 3; i++) tone(110 + Math.random() * 20, 0.08, 0.04, 'square', i * 0.12, 90, pan);
   };
 
-  let stopped = false, birdT = 2, prevLoad = 0, t0 = 0;
+  let stopped = false, birdT = 2, t0 = 0;
   return {
     update({ rpm, load, speed, water: wet, rough }, dt) {
       if (stopped) return;
       const t = c.currentTime;
       t0 += dt;
       master.gain.setTargetAtTime(isMuted() ? 0 : 0.8, t, 0.05);
-      const f = rpm / 30, r = rpm / 6500;
+      const f = rpm / 60, r = rpm / 6500;
       o1.frequency.setTargetAtTime(f, t, 0.03);
       o2.frequency.setTargetAtTime(f / 2, t, 0.03);
       o3.frequency.setTargetAtTime(f * 1.012, t, 0.03);
       lfo.frequency.setTargetAtTime(f / 2, t, 0.03);
-      lp.frequency.setTargetAtTime(220 + load * 1100 + r * 1300, t, 0.06);
-      eg.gain.setTargetAtTime(0.07 + load * 0.09 + r * 0.06, t, 0.08);
-      intake.g.gain.setTargetAtTime(load * r * 0.05, t, 0.08);
+      lp.frequency.setTargetAtTime(160 + load * 380 + r * 520, t, 0.08);
+      eg.gain.setTargetAtTime(0.11 + load * 0.08 + r * 0.06, t, 0.1);
+      intake.g.gain.setTargetAtTime(load * r * 0.012, t, 0.1);
       const mv = Math.min(1, speed / 5);
       road.g.gain.setTargetAtTime((wet ? 0 : 1) * Math.min(1, speed / 14) * (0.06 + 0.08 * rough), t, 0.1);
       water.g.gain.setTargetAtTime(wet ? mv * (0.14 + 0.1 * Math.sin(t0 * 11)) : 0, t, 0.05);
-      if (prevLoad > 0 && load === 0 && rpm > 3600) for (let i = 0; i < 2 + ((Math.random() * 2) | 0); i++) burst(700 + Math.random() * 500, 0.09, 0.4, 'lowpass', i * 0.09 + Math.random() * 0.05);
-      prevLoad = load;
       birdT -= dt;
       if (birdT < 0) { if (!isMuted()) bird(); birdT = 1.5 + Math.random() * 4; }
     },
@@ -200,7 +199,7 @@ export function createEngineSound() {
       g.setValueAtTime(g.value, t);
       g.linearRampToValueAtTime(g.value * 0.35, t + 0.05);
       g.linearRampToValueAtTime(g.value, t + 0.2);
-      burst(2500, 0.04, 0.1, 'highpass');
+      burst(900, 0.05, 0.05, 'bandpass');
     },
     // 앱이 백그라운드로 가면 루프가 멈춰 update가 안 불리므로 직접 끈다
     silence() {
