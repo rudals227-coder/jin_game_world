@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createLoop } from '../../engine/loop.js';
 import { createMuteButton, resumeAudio } from '../../engine/audio.js';
 import { generateIsland, heightAt, typeAt } from './island.js';
-import { CAR, stickToYaw, createCar, stepCar } from './car.js';
+import { CAR, createCar, stepCar } from './car.js';
 import { loadAnimalSounds, playAnimal, createEngineSound, playSplash, playHorn, CREDITS } from './sounds.js';
 import { spawnAnimals, stepAnimals, pokeAnimal, honk } from './animals.js';
 import { buildWorld } from './world.js';
@@ -43,17 +43,32 @@ export function mount(container) {
   const info = button('ⓘ', () => (credits.hidden = !credits.hidden));
   info.setAttribute('aria-label', '소리 출처');
   topbar.append(button('← 허브', () => (location.hash = '#/')), spacer(), info, createMuteButton());
-  hint.textContent = '조이스틱으로 운전 · 동물을 톡! · 빵빵으로 친구 부르기';
+  hint.textContent = '◀ ▶ 핸들 · ▲ 앞으로 · ▼ 브레이크/뒤로 · 동물을 톡! · 빵빵으로 친구 부르기';
   screen.append(topbar, stage, hint);
   container.appendChild(screen);
 
-  const joy = el('div', 'jungle-joystick');
-  const knob = el('div', 'jungle-knob');
-  joy.appendChild(knob);
+  // 운전 버튼: 왼쪽 ◀ ▶ 핸들, 오른쪽 ▲ 가속 / ▼ 브레이크·후진 (레고 트럭 정글 레이스 방식)
+  const padL = el('div', 'jungle-pad jungle-pad-left');
+  const padR = el('div', 'jungle-pad jungle-pad-right');
+  const mkBtn = (key, label, aria, cls = '') => {
+    const b = el('button', 'jungle-btn ' + cls);
+    b.textContent = label;
+    b.dataset.k = key;
+    b.setAttribute('aria-label', aria);
+    return b;
+  };
+  const driveBtns = [
+    mkBtn('left', '◀', '왼쪽'),
+    mkBtn('right', '▶', '오른쪽'),
+    mkBtn('gas', '▲', '앞으로', 'jungle-gas'),
+    mkBtn('rev', '▼', '브레이크/뒤로', 'jungle-rev'),
+  ];
+  padL.append(driveBtns[0], driveBtns[1]);
+  padR.append(driveBtns[2], driveBtns[3]);
   const horn = el('button', 'jungle-horn');
   horn.textContent = '빵빵';
   horn.setAttribute('aria-label', '경적');
-  stage.append(joy, horn, credits);
+  stage.append(padL, padR, horn, credits);
 
   // ---------- three ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -74,7 +89,7 @@ export function mount(container) {
   const terrain = {
     heightAt: (x, z) => heightAt(island, x, z),
     typeAt: (x, z) => typeAt(island, x, z),
-    obstacles: [...island.trees, ...island.rocks],
+    obstacles: island.solids,
   };
 
   const car = createCar(island.spawn);
@@ -101,54 +116,50 @@ export function mount(container) {
   const engine = createEngineSound();
   const quality = createQualityMonitor();
   const onVisibility = () => {
-    if (document.hidden) engine.silence();
+    if (document.hidden) { engine.silence(); releaseAll(); }
     else quality.reset(); // 복귀 직후 프레임은 품질 판단에서 제외
   };
   document.addEventListener('visibilitychange', onVisibility);
 
   // ---------- 입력 상태 ----------
-  const debug = { stick: null, latched: false }; // 개발용(헤드리스 캡처 스크립트가 stick 주입)
-  const input = { stick: { x: 0, y: 0 }, latchedYaw: 0, joyId: null, keys: new Set(), keyLatched: false };
+  const debug = { drive: null }; // 개발용(헤드리스 캡처 스크립트가 {steer, throttle} 주입)
+  const held = { left: false, right: false, gas: false, rev: false }; // 화면 버튼
+  const keys = new Set(); // 키보드
   const cam = { yaw: island.spawn.yaw, orbitYaw: 0, orbitPitch: 0, sinceDrag: 99 };
   const pointers = new Map(); // 캔버스 포인터: id → {x0,y0,x,y,t0,drag}
   // 제스처마다 재개 시도: iOS는 앱 전환·전화 등으로 컨텍스트가 다시 suspended/interrupted 될 수 있음
   const unlock = () => resumeAudio();
-
   const viewYaw = () => cam.yaw + cam.orbitYaw;
 
-  // 조이스틱
-  const JOY_R = 60;
-  const setKnob = () => { knob.style.transform = `translate(${input.stick.x * JOY_R}px, ${-input.stick.y * JOY_R}px)`; };
-  const joyMove = (e) => {
-    const r = joy.getBoundingClientRect();
-    let dx = (e.clientX - (r.left + r.width / 2)) / JOY_R;
-    let dy = -(e.clientY - (r.top + r.height / 2)) / JOY_R;
-    const len = Math.hypot(dx, dy);
-    if (len > 1) { dx /= len; dy /= len; }
-    input.stick.x = dx;
-    input.stick.y = dy;
-    setKnob();
-  };
-  const onJoyDown = (e) => {
+  // 운전 버튼: 버튼마다 자기 포인터를 캡처 → 여러 손가락 동시 입력
+  const btnOn = (e) => {
     e.preventDefault();
     unlock();
-    if (input.joyId !== null) return;
-    input.joyId = e.pointerId;
-    input.latchedYaw = viewYaw(); // 누르는 순간의 카메라 방향 고정
-    joy.setPointerCapture?.(e.pointerId);
-    joyMove(e);
+    const b = e.currentTarget;
+    held[b.dataset.k] = true;
+    b.classList.add('on');
+    try { b.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
   };
-  const onJoyMove = (e) => { if (e.pointerId === input.joyId) joyMove(e); };
-  const onJoyUp = (e) => {
-    if (e.pointerId !== input.joyId) return;
-    input.joyId = null;
-    input.stick.x = input.stick.y = 0;
-    setKnob();
+  const btnOff = (e) => {
+    const b = e.currentTarget;
+    held[b.dataset.k] = false;
+    b.classList.remove('on');
   };
-  joy.addEventListener('pointerdown', onJoyDown);
-  joy.addEventListener('pointermove', onJoyMove);
-  joy.addEventListener('pointerup', onJoyUp);
-  joy.addEventListener('pointercancel', onJoyUp);
+  const noMenu = (e) => e.preventDefault();
+  for (const b of driveBtns) {
+    b.addEventListener('pointerdown', btnOn);
+    b.addEventListener('pointerup', btnOff);
+    b.addEventListener('pointercancel', btnOff);
+    b.addEventListener('lostpointercapture', btnOff);
+    b.addEventListener('contextmenu', noMenu);
+  }
+  // 창을 벗어나거나 앱이 가려지면 눌림 상태 초기화(버튼·키가 눌린 채 남지 않게)
+  const releaseAll = () => {
+    for (const k in held) held[k] = false;
+    keys.clear();
+    for (const b of driveBtns) b.classList.remove('on');
+  };
+  window.addEventListener('blur', releaseAll);
 
   // 경적
   const doHonk = () => {
@@ -192,17 +203,16 @@ export function mount(container) {
   canvas.addEventListener('pointercancel', onCanvasUp);
 
   // 키보드(PC)
-  const KEYMAP = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+  const KEYMAP = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'rev', KeyS: 'rev', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
   const onKeyDown = (e) => {
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) doHonk(); return; }
     const k = KEYMAP[e.code];
     if (!k) return;
     e.preventDefault();
     unlock();
-    if (input.keys.size === 0) input.latchedYaw = viewYaw();
-    input.keys.add(k);
+    keys.add(k);
   };
-  const onKeyUp = (e) => { const k = KEYMAP[e.code]; if (k) input.keys.delete(k); };
+  const onKeyUp = (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
@@ -258,18 +268,16 @@ export function mount(container) {
 
   // ---------- 루프 ----------
   let time = 0;
-  const carInput = { targetYaw: null, throttle: 0 };
-
-  function readStick() {
-    if (input.joyId !== null) return input.stick;
-    if (input.keys.size) {
-      const k = input.keys;
-      const x = (k.has('r') ? 1 : 0) - (k.has('l') ? 1 : 0);
-      const y = (k.has('u') ? 1 : 0) - (k.has('d') ? 1 : 0);
-      const len = Math.hypot(x, y) || 1;
-      return { x: x / len, y: y / len };
-    }
-    return debug.stick || { x: 0, y: 0 };
+  const carInput = { steer: 0, throttle: 0 };
+  const camTarget = new THREE.Vector3();
+  let camSnap = true;
+  const isDown = (k) => held[k] || keys.has(k);
+  function readDrive() {
+    if (debug.drive) return debug.drive;
+    return {
+      steer: (isDown('left') ? 1 : 0) - (isDown('right') ? 1 : 0),
+      throttle: (isDown('gas') ? 1 : 0) - (isDown('rev') ? 1 : 0),
+    };
   }
 
   const update = (rawDt) => {
@@ -277,10 +285,9 @@ export function mount(container) {
     time += dt;
 
     // 차
-    const stick = readStick();
-    if (debug.stick && input.joyId === null && !input.keys.size && !debug.latched) { input.latchedYaw = viewYaw(); debug.latched = true; }
-    carInput.targetYaw = stickToYaw(stick, input.latchedYaw);
-    carInput.throttle = carInput.targetYaw == null ? 0 : Math.min(1, Math.hypot(stick.x, stick.y));
+    const d = readDrive();
+    carInput.steer = d.steer;
+    carInput.throttle = d.throttle;
     const ev = stepCar(car, carInput, terrain, dt);
     updateCarModel(carModel, car);
     engine.setSpeed(Math.abs(car.speed) / CAR.maxSpeed);
@@ -324,7 +331,7 @@ export function mount(container) {
 
     // 카메라
     cam.sinceDrag += dt;
-    if (car.speed > 0.5) cam.yaw = lerpAngle(cam.yaw, car.yaw, Math.min(1, dt * 2.2));
+    cam.yaw = lerpAngle(cam.yaw, car.yaw, Math.min(1, dt * 3.5)); // 차 진행 방향을 부드럽게 따라감
     if (cam.sinceDrag > ORBIT_RETURN_DELAY && !pointers.size) {
       cam.orbitYaw = lerpAngle(cam.orbitYaw, 0, Math.min(1, dt * 1.5));
       cam.orbitPitch += (0 - cam.orbitPitch) * Math.min(1, dt * 1.5);
@@ -335,8 +342,14 @@ export function mount(container) {
     const cz = car.z - Math.cos(vy) * dist * Math.cos(cam.orbitPitch * 0.6);
     let cy = car.y + CAM_HEIGHT + cam.orbitPitch * 6;
     cy = Math.max(cy, heightAt(island, cx, cz) + 1.5);
-    camera.position.set(cx, cy, cz);
-    camera.lookAt(car.x, car.y + 1.4, car.z);
+    camTarget.set(cx, cy, cz);
+    if (camSnap) { camera.position.copy(camTarget); camSnap = false; }
+    else camera.position.lerp(camTarget, Math.min(1, dt * 5));
+    // 차 조금 앞을 바라봄 + 속도에 따라 시야가 넓어짐
+    const hx = Math.sin(car.yaw), hz = Math.cos(car.yaw);
+    camera.lookAt(car.x + hx * 2, car.y + 1.2, car.z + hz * 2);
+    const fov = 60 + Math.abs(car.speed) * 0.7;
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     world.update(car);
 
     renderer.render(scene, camera);
@@ -360,7 +373,7 @@ export function mount(container) {
   }
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__jungle = { island, car, animals, cam, debug, tapAt, models, camera, doHonk, frame: update, input, carModel };
+  if (import.meta.env?.DEV) window.__jungle = { island, car, animals, cam, debug, tapAt, models, camera, doHonk, frame: update, carModel };
 
   return function unmount() {
     loop.stop();
@@ -369,10 +382,14 @@ export function mount(container) {
     ro.disconnect();
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
-    joy.removeEventListener('pointerdown', onJoyDown);
-    joy.removeEventListener('pointermove', onJoyMove);
-    joy.removeEventListener('pointerup', onJoyUp);
-    joy.removeEventListener('pointercancel', onJoyUp);
+    for (const b of driveBtns) {
+      b.removeEventListener('pointerdown', btnOn);
+      b.removeEventListener('pointerup', btnOff);
+      b.removeEventListener('pointercancel', btnOff);
+      b.removeEventListener('lostpointercapture', btnOff);
+      b.removeEventListener('contextmenu', noMenu);
+    }
+    window.removeEventListener('blur', releaseAll);
     horn.removeEventListener('pointerdown', onHornDown);
     canvas.removeEventListener('pointerdown', onCanvasDown);
     canvas.removeEventListener('pointermove', onCanvasMove);

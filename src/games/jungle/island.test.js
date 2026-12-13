@@ -82,3 +82,16 @@ test('200 seeds are well-formed', () => {
     }
   }
 });
+
+// 개정 1: 나무는 줄기만 막고 덤불은 지나간다. 줄기 사이 틈은 차가 지나갈 만큼 넓은 곳이 많아야 한다.
+test('solids are tree trunks and rocks only (bushes passable)', () => {
+  for (const seed of [3, 77, 2026, 0x9e3779b9]) {
+    const isl = generateIsland(seed);
+    const trees = isl.trees.filter((t) => t.kind !== 'bush');
+    assert.equal(isl.solids.length, trees.length + isl.rocks.length);
+    for (const s of isl.solids) assert.ok(s.r > 0 && s.r <= 2, `solid r ${s.r}`);
+    const trunkR = isl.solids.filter((s) => s.trunk).map((s) => s.r);
+    assert.ok(trunkR.length === trees.length && trunkR.every((r) => r <= 0.6), 'trunk radius small');
+    assert.ok(isl.trees.some((t) => t.kind === 'bush'), 'has bushes');
+  }
+});

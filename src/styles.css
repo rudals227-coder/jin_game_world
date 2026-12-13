@@ -883,45 +883,66 @@ button.toggle.active {
 .battle-ready:disabled { opacity: 0.45; }
 .battle-ready.on { background: #7ed08a; color: #163a1f; }
 
-/* ---------- jungle 조작: 좌하단 가상 조이스틱 + 우하단 경적 ---------- */
-.jungle-joystick {
+/* ---------- jungle 조작: 좌하단 ◀ ▶ 핸들 + 우하단 ▲ 가속 / ▼ 브레이크·후진 + 경적 ---------- */
+.jungle-pad {
   position: absolute;
-  left: calc(28px + var(--safe-left));
-  bottom: calc(28px + var(--safe-bottom));
-  width: 150px;
-  height: 150px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
-  border: 3px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+  bottom: calc(22px + var(--safe-bottom));
+  display: flex;
+  gap: 16px;
+  align-items: center;
   z-index: 2;
+}
+.jungle-pad-left {
+  left: calc(20px + var(--safe-left));
+}
+.jungle-pad-right {
+  right: calc(20px + var(--safe-right));
+  flex-direction: column;
+  gap: 12px;
+}
+.jungle-btn {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: rgba(16, 28, 12, 0.55);
+  border: 3px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
+  font-size: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-.jungle-knob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
-  border-radius: 50%;
-  background: #a5ca18;
-  border: 3px solid #ffffff;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
-  pointer-events: none;
+.jungle-gas {
+  width: 104px;
+  height: 104px;
+  background: rgba(74, 150, 40, 0.85);
+}
+.jungle-rev {
+  width: 72px;
+  height: 72px;
+  font-size: 26px;
+}
+.jungle-btn.on {
+  background: #f5c518;
+  color: #222;
+  border-color: #fff;
 }
 .jungle-horn {
   position: absolute;
-  right: calc(32px + var(--safe-right));
-  bottom: calc(40px + var(--safe-bottom));
-  width: 96px;
-  height: 96px;
+  right: calc(140px + var(--safe-right));
+  bottom: calc(30px + var(--safe-bottom));
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   background: #fe8a18;
   color: #fff;
-  font-size: 22px;
+  font-size: 18px;
+  white-space: nowrap;
+  padding: 0;
   font-weight: 800;
   border: 4px solid #ffffff;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);

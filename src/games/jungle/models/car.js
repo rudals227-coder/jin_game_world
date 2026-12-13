@@ -28,6 +28,8 @@ export function buildCar() {
     const spin = buildWheel(w);
     holder.add(spin);
     group.add(holder);
+    spin.userData.holder = holder;
+    spin.userData.front = w.z > ORIGIN_Z; // 앞바퀴는 핸들 따라 꺾임
     return spin;
   });
 
@@ -45,7 +47,10 @@ export function updateCarModel(model, car) {
   model.group.position.set(car.x, car.y, car.z);
   model.group.rotation.set(-car.pitch, car.yaw, car.roll, 'YXZ');
   model.body.position.y = car.bounce;
-  for (const w of model.wheels) w.rotation.x = car.wheelSpin;
+  for (const w of model.wheels) {
+    w.rotation.x = car.wheelSpin;
+    if (w.userData.front) w.userData.holder.rotation.y = car.steerAngle || 0;
+  }
 }
 
 // 다이아몬드 격자 루프랙

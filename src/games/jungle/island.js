@@ -5,6 +5,7 @@ export const T = { DEEP: 0, SHALLOW: 1, BEACH: 2, FIELD: 3, FOREST: 4, HILL: 5, 
 export const WORLD_SIZE = 400;
 export const GRID = 201;
 export const SEA_LEVEL = 0;
+const TRUNK_R = { palm: 0.3, broad: 0.5 }; // 충돌용 줄기 반경(m)
 export const TREE_GAP = 3.0; // 나무 사이 최소 여유(차가 지나갈 틈)
 
 const HALF = WORLD_SIZE / 2;
@@ -248,7 +249,7 @@ function scatterObstacles(island, rng) {
     const x = (rng() * 2 - 1) * HALF * 0.92, z = (rng() * 2 - 1) * HALF * 0.92;
     const t = typeAt(island, x, z);
     let kind = null;
-    if (t === T.FOREST) kind = rng() < 0.45 ? 'palm' : 'broad';
+    if (t === T.FOREST) { const q = rng(); kind = q < 0.35 ? 'palm' : q < 0.7 ? 'broad' : 'bush'; }
     else if (t === T.FIELD) { if (rng() < 0.06) kind = rng() < 0.5 ? 'bush' : 'palm'; }
     else if (t === T.HILL) { if (heightAt(island, x, z) < 17 && rng() < 0.12) kind = 'broad'; } // 높은 언덕 꼭대기는 전망을 위해 비움
     if (!kind) continue;
@@ -269,4 +270,9 @@ function scatterObstacles(island, rng) {
     island.rocks.push(o);
     made++;
   }
+  // 충돌체: 나무는 줄기만(덤불은 통과), 바위는 그대로
+  island.solids = [
+    ...island.trees.filter((t) => t.kind !== 'bush').map((t) => ({ x: t.x, z: t.z, r: TRUNK_R[t.kind], trunk: true })),
+    ...island.rocks.map((r) => ({ x: r.x, z: r.z, r: r.r })),
+  ];
 }

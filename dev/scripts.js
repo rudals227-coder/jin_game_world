@@ -33,9 +33,9 @@ export async function run(p) {
   const J = window.__jungle;
   const s = p.get('script');
   if (s === 'drive') {
-    J.debug.stick = { x: Number(p.get('sx') || 0), y: Number(p.get('sy') || 1) };
+    J.debug.drive = { steer: Number(p.get('steer') || 0), throttle: Number(p.get('thr') || 1) };
     await sleep(Number(p.get('t') || 3) * 1000);
-    J.debug.stick = null;
+    J.debug.drive = null;
   } else if (s === 'visit') {
     visit(J, p.get('sp'));
   } else if (s === 'tap') {
@@ -56,7 +56,7 @@ export async function run(p) {
     await frames(60);
   } else if (s === 'multi') {
     // 조이스틱(id 1) 누른 채 캔버스 드래그(id 2) + 동물 탭(id 3)
-    const joy = document.querySelector('.jungle-joystick');
+    const joy = document.querySelector('.jungle-gas');
     const cv = document.querySelector('canvas');
     const jr = joy.getBoundingClientRect();
     const pe = (t, el, id, x, y) => el.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true, isPrimary: id === 1 }));
@@ -65,7 +65,7 @@ export async function run(p) {
     const yaw0 = J.cam.orbitYaw;
     pe('pointerdown', cv, 2, 600, 300);
     for (let i = 1; i <= 10; i++) { pe('pointermove', cv, 2, 600 + i * 15, 300); await frames(2); }
-    const dragOk = J.cam.orbitYaw !== yaw0 && J.input.joyId === 1;
+    const dragOk = J.cam.orbitYaw !== yaw0 && joy.classList.contains('on');
     pe('pointerup', cv, 2, 750, 300);
     const a = visit(J, 'giraffe');
     await frames(20);
@@ -73,12 +73,12 @@ export async function run(p) {
     const r = cv.getBoundingClientRect();
     const tx = r.left + ((v.x + 1) / 2) * r.width, ty = r.top + ((1 - v.y) / 2) * r.height;
     pe('pointerdown', cv, 3, tx, ty); pe('pointerup', cv, 3, tx, ty);
-    const tapOk = J.debug.lastTap === 'giraffe' && J.input.joyId === 1;
+    const tapOk = J.debug.lastTap === 'giraffe' && joy.classList.contains('on');
     await frames(30);
     const moving = J.car.speed > 1;
     pe('pointerup', joy, 1, jr.left + jr.width / 2, jr.top + 10);
     await frames(5);
-    (window.__taps ||= []).push({ dragOk, tapOk, moving, joyReleased: J.input.joyId === null });
+    (window.__taps ||= []).push({ dragOk, tapOk, moving, joyReleased: !joy.classList.contains('on') });
   } else if (s === 'sounds') {
     const snd = await import('../src/games/jungle/sounds.js');
     const audio = await import('../src/engine/audio.js');
@@ -89,7 +89,7 @@ export async function run(p) {
     }
     try { snd.playHorn(); snd.playSplash(); J.doHonk(); } catch (e) { errs.push('fx:' + e.message); }
     audio.setMuted(true);
-    try { snd.playAnimal('lion'); J.debug.stick = { x: 0, y: 1 }; await frames(30); } catch (e) { errs.push('muted:' + e.message); }
+    try { snd.playAnimal('lion'); J.debug.drive = { steer: 0, throttle: 1 }; await frames(30); } catch (e) { errs.push('muted:' + e.message); }
     audio.setMuted(false);
     (window.__taps ||= []).push({ loaded: snd.loadedSounds().sort(), ctx: audio.getAudioContext()?.state, errs });
   } else if (s === 'credits') {
@@ -124,7 +124,7 @@ export async function run(p) {
     visit(J, p.get('sp') || 'zebra');
     await frames(20);
     J.doHonk();
-    J.debug.stick = { x: 0.6, y: 1 };
+    J.debug.drive = { steer: -0.6, throttle: 1 };
     await sleep(1500);
   }
   const st = document.createElement('pre');
