@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createLoop } from '../../engine/loop.js';
 import { createMuteButton, resumeAudio } from '../../engine/audio.js';
-import { generateIsland, heightAt, typeAt } from './island.js';
+import { T, generateIsland, heightAt, typeAt } from './island.js';
 import { CAR, createCar, stepCar } from './car.js';
 import { loadAnimalSounds, playAnimal, createEngineSound, playSplash, playHorn, CREDITS } from './sounds.js';
 import { spawnAnimals, stepAnimals, pokeAnimal, honk } from './animals.js';
@@ -13,6 +13,7 @@ import { buildCar, updateCarModel } from './models/car.js';
 import { buildAnimal, animateAnimal } from './models/animals.js';
 import { disposeBrickCache } from './models/brick.js';
 import { createQualityMonitor } from './quality.js';
+import { createGearbox, stepGearbox } from './gearbox.js';
 
 const CAM_DIST = 9;
 const CAM_HEIGHT = 4.5;
@@ -106,6 +107,7 @@ export function mount(container) {
   const boarding = new Map(); // uid → {t, from: Vector3(anchor local)}
 
   const particles = createParticles(scene);
+  const tracks = createTracks(scene, (x, z) => heightAt(island, x, z));
   const fx = {
     spawnWater: (pos, dir) => particles.burst(pos, dir, 4, '#bfe8ff', 7, 0.9),
     spawnBubbles: (pos) => particles.burst(new THREE.Vector3(pos.x, 0.1, pos.z), new THREE.Vector3(0, 1, 0), 3, '#e8f8ff', 1.2, 1.2),
@@ -114,6 +116,7 @@ export function mount(container) {
   // ---------- 소리 ----------
   loadAnimalSounds();
   const engine = createEngineSound();
+  const gearbox = createGearbox();
   const quality = createQualityMonitor();
   const onVisibility = () => {
     if (document.hidden) { engine.silence(); releaseAll(); }
@@ -270,6 +273,7 @@ export function mount(container) {
   let time = 0;
   const carInput = { steer: 0, throttle: 0 };
   const camTarget = new THREE.Vector3();
+  let trackAcc = 0;
   let camSnap = true;
   const isDown = (k) => held[k] || keys.has(k);
   function readDrive() {
@@ -290,7 +294,29 @@ export function mount(container) {
     carInput.throttle = d.throttle;
     const ev = stepCar(car, carInput, terrain, dt);
     updateCarModel(carModel, car);
-    engine.setSpeed(Math.abs(car.speed) / CAR.maxSpeed);
+    const sp = Math.abs(car.speed);
+    const ground = typeAt(island, car.x, car.z);
+    const rough = ground === T.FOREST ? 1 : ground === T.HILL ? 0.7 : ground === T.FIELD ? 0.4 : 0.15;
+    if (stepGearbox(gearbox, car.speed, carInput.throttle, dt).shifted) engine.shift();
+    engine.update({ rpm: gearbox.rpm, load: carInput.throttle !== 0 ? 1 : 0, speed: sp, water: car.inWater, rough }, dt);
+    // 울퉁불퉁한 땅일수록 차체가 덜덜 떨림
+    const shake = Math.min(1, sp / 4) * (0.012 + 0.018 * rough) + (sp < 0.3 && carInput.throttle > 0 ? 0.006 : 0);
+    carModel.body.rotation.set(Math.sin(time * 13) * shake * 0.6, 0, Math.sin(time * 17) * shake);
+    // 뒷바퀴 위치(흙먼지·바퀴 자국)
+    const rx = -Math.cos(car.yaw), rz = Math.sin(car.yaw), bx = -Math.sin(car.yaw), bz = -Math.cos(car.yaw);
+    const rearL = [car.x + bx * 0.98 - rx * 0.78, car.z + bz * 0.98 - rz * 0.78];
+    const rearR = [car.x + bx * 0.98 + rx * 0.78, car.z + bz * 0.98 + rz * 0.78];
+    if (!car.inWater && sp > 4 && Math.random() < sp / 25) {
+      const w = Math.random() < 0.5 ? rearL : rearR;
+      const back = new THREE.Vector3(bx * Math.sign(car.speed || 1), 0.5, bz * Math.sign(car.speed || 1));
+      particles.burst(new THREE.Vector3(w[0], heightAt(island, w[0], w[1]) + 0.1, w[1]), back, 1, ground === T.BEACH ? '#e8d6a6' : '#9b7a4f', 2 + sp * 0.2, 0.7);
+    }
+    if (sp < 1 && carInput.throttle > 0 && Math.random() < 0.5) {
+      const w = Math.random() < 0.5 ? rearL : rearR; // 출발할 때 바퀴가 흙을 튕김
+      particles.burst(new THREE.Vector3(w[0], heightAt(island, w[0], w[1]) + 0.1, w[1]), new THREE.Vector3(bx, 1, bz), 1, '#7a5a35', 3, 0.5);
+    }
+    trackAcc += sp * dt;
+    if (trackAcc > 0.45 && !car.inWater) { trackAcc = 0; tracks.add(rearL, car.yaw); tracks.add(rearR, car.yaw); }
     if (ev.splash) {
       particles.burst(new THREE.Vector3(car.x, car.y + 0.3, car.z), new THREE.Vector3(0, 1, 0), 30, '#d8f2ff', 5, 0.8);
       playSplash();
@@ -396,6 +422,7 @@ export function mount(container) {
     canvas.removeEventListener('pointerup', onCanvasUp);
     canvas.removeEventListener('pointercancel', onCanvasUp);
     particles.dispose();
+    tracks.dispose();
     disposeScene(scene);
     world.dispose();
     disposeBrickCache();
@@ -403,6 +430,30 @@ export function mount(container) {
     renderer.forceContextLoss();
     if (window.__jungle) delete window.__jungle;
     screen.remove();
+  };
+}
+
+// ---------- 바퀴 자국(인스턴스 링버퍼) ----------
+function createTracks(scene, groundAt) {
+  const MAX = 300;
+  const geo = new THREE.PlaneGeometry(0.42, 0.32).rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ color: '#3b2a16', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  const mesh = new THREE.InstancedMesh(geo, mat, MAX);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+  let i = 0;
+  return {
+    add([x, z], yaw) {
+      q.setFromAxisAngle(up, yaw);
+      m4.compose(p.set(x, groundAt(x, z) + 0.04, z), q, one);
+      mesh.setMatrixAt(i, m4);
+      i = (i + 1) % MAX;
+      mesh.count = Math.max(mesh.count, i === 0 ? MAX : i);
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { geo.dispose(); mat.dispose(); },
   };
 }
 

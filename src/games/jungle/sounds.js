@@ -81,40 +81,136 @@ export function playAnimal(speciesId) {
   src.onended = () => { if (lastAnimal === src) lastAnimal = null; };
 }
 
-// 엔진: 저음 톱니파 + 저역통과. setSpeed(0..1)로 피치 60→140Hz, 음소거면 볼륨 0.
+// 엔진: 점화 펄스(톱니+서브 사각+디튠 톱니)를 진폭변조·포화·저역통과 — rpm·부하에 따라 음색 변화.
+// 노면(흙길)·물 노이즈, 변속 시 순간 감쇠 + 딸깍, 가속을 놓을 때 고rpm이면 백파이어. 정글 새·벌레 소리 포함.
+// update({ rpm, load, speed, water, rough }, dt), shift(), silence(), stop(). 음소거면 마스터 0.
 export function createEngineSound() {
   const c = getAudioContext();
-  if (!c) return { setSpeed() {}, silence() {}, stop() {} };
-  const osc = c.createOscillator();
-  osc.type = 'sawtooth';
-  osc.frequency.value = 60;
-  const lp = c.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = 400;
-  const g = c.createGain();
-  g.gain.value = 0;
-  osc.connect(lp).connect(g).connect(c.destination);
-  osc.start();
-  let stopped = false;
+  const none = { update() {}, shift() {}, silence() {}, stop() {} };
+  if (!c) return none;
+  const master = c.createGain();
+  master.gain.value = 0;
+  master.connect(c.destination);
+  const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+  const nd = noise.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const nodes = [];
+  const loopNoise = (type, f, q) => {
+    const s = c.createBufferSource();
+    s.buffer = noise;
+    s.loop = true;
+    const fl = c.createBiquadFilter();
+    fl.type = type;
+    fl.frequency.value = f;
+    fl.Q.value = q;
+    const g = c.createGain();
+    g.gain.value = 0;
+    s.connect(fl).connect(g).connect(master);
+    s.start(0, Math.random() * 1.5);
+    nodes.push(s);
+    return { g, fl };
+  };
+  // 엔진 본체
+  const sum = c.createGain(), am = c.createGain();
+  am.gain.value = 0.6;
+  const o1 = c.createOscillator(), o2 = c.createOscillator(), o3 = c.createOscillator(), lfo = c.createOscillator();
+  o1.type = 'sawtooth'; o2.type = 'square'; o3.type = 'sawtooth'; lfo.type = 'sine';
+  const g2 = c.createGain(), g3 = c.createGain(), lg = c.createGain();
+  g2.gain.value = 0.55; g3.gain.value = 0.35; lg.gain.value = 0.4;
+  o1.connect(sum); o2.connect(g2).connect(sum); o3.connect(g3).connect(sum);
+  lfo.connect(lg).connect(am.gain);
+  sum.connect(am);
+  const sh = c.createWaveShaper(), curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(2.8 * (i / 511.5 - 1));
+  sh.curve = curve;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2.2; lp.frequency.value = 400;
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 38;
+  const eg = c.createGain(); eg.gain.value = 0;
+  am.connect(sh).connect(lp).connect(hp).connect(eg).connect(master);
+  for (const o of [o1, o2, o3, lfo]) { o.frequency.value = 30; o.start(); nodes.push(o); }
+  const intake = loopNoise('bandpass', 1900, 0.7);
+  const road = loopNoise('lowpass', 420, 0.7);
+  const water = loopNoise('bandpass', 1400, 0.8);
+  // 정글 벌레(고음 노이즈를 느리게 떨게)
+  const bug = loopNoise('bandpass', 4800, 7);
+  const bl = c.createOscillator(), blg = c.createGain();
+  bl.frequency.value = 16; blg.gain.value = 0.012;
+  bl.connect(blg).connect(bug.g.gain);
+  bug.g.gain.value = 0.014;
+  bl.start(); nodes.push(bl);
+
+  const tone = (f, dur, vol, type, delay, f2, pan) => {
+    const t = c.currentTime + (delay || 0), o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = master;
+    if (pan && c.createStereoPanner) { out = c.createStereoPanner(); out.pan.value = pan; out.connect(master); }
+    o.connect(g).connect(out);
+    o.start(t); o.stop(t + dur + 0.05);
+  };
+  const burst = (f, dur, vol, type, delay) => {
+    const t = c.currentTime + (delay || 0), s = c.createBufferSource();
+    s.buffer = noise;
+    const fl = c.createBiquadFilter(); fl.type = type || 'lowpass'; fl.frequency.value = f;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(fl).connect(g).connect(master);
+    s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  };
+  const bird = () => {
+    const pan = Math.random() * 1.6 - 0.8, r = Math.random();
+    if (r < 0.45) { const f = 1800 + Math.random() * 1400, n = 2 + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) tone(f, 0.09, 0.03, 'sine', i * 0.13, f * 1.45, pan); }
+    else if (r < 0.75) { tone(900 + Math.random() * 300, 0.35, 0.025, 'sine', 0, 1500, pan); tone(1500, 0.3, 0.02, 'sine', 0.38, 850, pan); }
+    else for (let i = 0; i < 3; i++) tone(110 + Math.random() * 20, 0.08, 0.04, 'square', i * 0.12, 90, pan);
+  };
+
+  let stopped = false, birdT = 2, prevLoad = 0, t0 = 0;
   return {
-    setSpeed(ratio) {
+    update({ rpm, load, speed, water: wet, rough }, dt) {
       if (stopped) return;
-      const r = Math.max(0, Math.min(1, ratio || 0));
       const t = c.currentTime;
-      osc.frequency.setTargetAtTime(60 + 80 * r, t, 0.08);
-      lp.frequency.setTargetAtTime(350 + 500 * r, t, 0.08);
-      g.gain.setTargetAtTime(isMuted() ? 0 : 0.035 + 0.05 * r, t, 0.1);
+      t0 += dt;
+      master.gain.setTargetAtTime(isMuted() ? 0 : 0.8, t, 0.05);
+      const f = rpm / 30, r = rpm / 6500;
+      o1.frequency.setTargetAtTime(f, t, 0.03);
+      o2.frequency.setTargetAtTime(f / 2, t, 0.03);
+      o3.frequency.setTargetAtTime(f * 1.012, t, 0.03);
+      lfo.frequency.setTargetAtTime(f / 2, t, 0.03);
+      lp.frequency.setTargetAtTime(220 + load * 1100 + r * 1300, t, 0.06);
+      eg.gain.setTargetAtTime(0.07 + load * 0.09 + r * 0.06, t, 0.08);
+      intake.g.gain.setTargetAtTime(load * r * 0.05, t, 0.08);
+      const mv = Math.min(1, speed / 5);
+      road.g.gain.setTargetAtTime((wet ? 0 : 1) * Math.min(1, speed / 14) * (0.06 + 0.08 * rough), t, 0.1);
+      water.g.gain.setTargetAtTime(wet ? mv * (0.14 + 0.1 * Math.sin(t0 * 11)) : 0, t, 0.05);
+      if (prevLoad > 0 && load === 0 && rpm > 3600) for (let i = 0; i < 2 + ((Math.random() * 2) | 0); i++) burst(700 + Math.random() * 500, 0.09, 0.4, 'lowpass', i * 0.09 + Math.random() * 0.05);
+      prevLoad = load;
+      birdT -= dt;
+      if (birdT < 0) { if (!isMuted()) bird(); birdT = 1.5 + Math.random() * 4; }
     },
-    // 앱이 백그라운드로 가면 루프가 멈춰 setSpeed가 안 불리므로 직접 끈다
+    shift() {
+      if (stopped || isMuted()) return;
+      const t = c.currentTime, g = eg.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(g.value * 0.35, t + 0.05);
+      g.linearRampToValueAtTime(g.value, t + 0.2);
+      burst(2500, 0.04, 0.1, 'highpass');
+    },
+    // 앱이 백그라운드로 가면 루프가 멈춰 update가 안 불리므로 직접 끈다
     silence() {
-      if (!stopped) g.gain.setTargetAtTime(0, c.currentTime, 0.02);
+      if (!stopped) master.gain.setTargetAtTime(0, c.currentTime, 0.02);
     },
     stop() {
       if (stopped) return;
       stopped = true;
-      try { osc.stop(); } catch { /* 무시 */ }
-      osc.disconnect();
-      g.disconnect();
+      for (const n of nodes) { try { n.stop(); } catch { /* 무시 */ } }
+      master.disconnect();
     },
   };
 }
