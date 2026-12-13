@@ -19,7 +19,7 @@ const FILES = {
 // 게임 안 ⓘ 오버레이에 보여줄 출처(자세한 내용은 sounds/CREDITS.md)
 export const CREDITS = [
   ['코끼리', 'தகவலுழவன்', 'CC0'],
-  ['기린(콧김 효과음)', '직접 합성', 'CC0'],
+  ['기린', 'Anton Baotic, Florian Sicks, Angela S. Stoeger', 'CC BY-SA 4.0'],
   ['얼룩말', 'DiegoC472', 'CC BY-SA 4.0'],
   ['사자', 'த*உழவன்', '퍼블릭 도메인'],
   ['호랑이', 'schots', 'CC0'],

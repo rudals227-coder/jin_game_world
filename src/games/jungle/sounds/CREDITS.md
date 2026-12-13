@@ -7,7 +7,7 @@
 | 동물 | 파일 | 원본 | 작자 | 라이선스 | 사용 구간 |
 |---|---|---|---|---|---|
 | 코끼리 | elephant.mp3 | [Elephant voice - trumpeting.ogg](https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg) | தகவலுழவன் | CC0 | 0–1.44초 |
-| 기린 | giraffe.mp3 | 대체 효과음: 핑크 노이즈를 대역통과·엔벨로프로 가공한 콧김 두 번(ffmpeg 합성, 녹음 아님) | 이 프로젝트 | CC0(자체 제작) | — |
+| 기린 | giraffe.mp3 | [Giraffe snort.oga](https://commons.wikimedia.org/wiki/File:Giraffe_snort.oga) | Anton Baotic, Florian Sicks, Angela S. Stoeger | CC BY-SA 4.0 | 전체(1.0초) |
 | 얼룩말 | zebra.mp3 | [Grévys zebra (Sound Effects).ogg](https://commons.wikimedia.org/wiki/File:Gr%C3%A9vys_zebra_(Sound_Effects).ogg) | DiegoC472 | CC BY-SA 4.0 | 0–2.6초 |
 | 사자 | lion.mp3 | [Lion raring-sound1TamilNadu178.ogg](https://commons.wikimedia.org/wiki/File:Lion_raring-sound1TamilNadu178.ogg) | த*உழவன் | Public domain | 4.6–6.8초 |
 | 호랑이 | tiger.mp3 | [439280 schots angry-tiger.wav](https://commons.wikimedia.org/wiki/File:439280_schots_angry-tiger.wav) | schots | CC0 | 22.0–24.4초 |
