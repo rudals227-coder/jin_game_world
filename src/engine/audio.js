@@ -12,6 +12,11 @@ function getCtx() {
   return ctx;
 }
 
+// 공유 AudioContext(없으면 null). 녹음 파일 재생 등 게임별 오디오가 같은 컨텍스트를 쓰도록 노출.
+export function getAudioContext() {
+  return getCtx();
+}
+
 // 사용자 제스처(첫 탭)에서 호출 → iOS/Safari 오디오 잠금 해제.
 export function resumeAudio() {
   const c = getCtx();

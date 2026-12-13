@@ -934,3 +934,29 @@ button.toggle.active {
   transform: scale(0.92);
   background: #ffb04a;
 }
+.jungle-credits {
+  position: absolute;
+  top: 16px;
+  right: calc(16px + var(--safe-right));
+  max-width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: rgba(20, 24, 32, 0.92);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+  z-index: 3;
+}
+.jungle-credits[hidden] {
+  display: none;
+}
+.jungle-credits h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.jungle-credits ul {
+  margin: 8px 0 12px;
+  padding-left: 18px;
+}

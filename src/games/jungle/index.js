@@ -3,9 +3,10 @@
 // 모델(순수): island.js / car.js / animals.js / carBricks.js. 뷰: world.js / models/*. 이 파일은 입력·카메라·루프 연결.
 import * as THREE from 'three';
 import { createLoop } from '../../engine/loop.js';
-import { createMuteButton, resumeAudio, sfx } from '../../engine/audio.js';
+import { createMuteButton, resumeAudio } from '../../engine/audio.js';
 import { generateIsland, heightAt, typeAt } from './island.js';
-import { stickToYaw, createCar, stepCar } from './car.js';
+import { CAR, stickToYaw, createCar, stepCar } from './car.js';
+import { loadAnimalSounds, playAnimal, createEngineSound, playSplash, playHorn, CREDITS } from './sounds.js';
 import { spawnAnimals, stepAnimals, pokeAnimal, honk } from './animals.js';
 import { buildWorld } from './world.js';
 import { buildCar, updateCarModel } from './models/car.js';
@@ -27,7 +28,20 @@ export function mount(container) {
   const topbar = el('div', 'game-topbar');
   const stage = el('div', 'game-stage');
   const hint = el('div', 'game-hint');
-  topbar.append(button('← 허브', () => (location.hash = '#/')), spacer(), createMuteButton());
+  const credits = el('div', 'jungle-credits');
+  credits.hidden = true;
+  credits.innerHTML = '<h3>동물 소리 출처</h3><p>Wikimedia Commons 녹음을 잘라 다듬어 사용했어요.</p>';
+  const list = el('ul');
+  for (const [name, who, lic] of CREDITS) {
+    const li = el('li');
+    li.textContent = name + ' — ' + who + ' (' + lic + ')';
+    list.appendChild(li);
+  }
+  credits.appendChild(list);
+  credits.appendChild(button('닫기', () => (credits.hidden = true)));
+  const info = button('ⓘ', () => (credits.hidden = !credits.hidden));
+  info.setAttribute('aria-label', '소리 출처');
+  topbar.append(button('← 허브', () => (location.hash = '#/')), spacer(), info, createMuteButton());
   hint.textContent = '조이스틱으로 운전 · 동물을 톡! · 빵빵으로 친구 부르기';
   screen.append(topbar, stage, hint);
   container.appendChild(screen);
@@ -38,7 +52,7 @@ export function mount(container) {
   const horn = el('button', 'jungle-horn');
   horn.textContent = '빵빵';
   horn.setAttribute('aria-label', '경적');
-  stage.append(joy, horn);
+  stage.append(joy, horn, credits);
 
   // ---------- three ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -80,6 +94,12 @@ export function mount(container) {
     spawnWater: (pos, dir) => particles.burst(pos, dir, 4, '#bfe8ff', 7, 0.9),
     spawnBubbles: (pos) => particles.burst(new THREE.Vector3(pos.x, 0.1, pos.z), new THREE.Vector3(0, 1, 0), 3, '#e8f8ff', 1.2, 1.2),
   };
+
+  // ---------- 소리 ----------
+  loadAnimalSounds();
+  const engine = createEngineSound();
+  const onVisibility = () => { if (document.hidden) engine.silence(); };
+  document.addEventListener('visibilitychange', onVisibility);
 
   // ---------- 입력 상태 ----------
   const debug = { stick: null, latched: false }; // 개발용(헤드리스 캡처 스크립트가 stick 주입)
@@ -128,7 +148,7 @@ export function mount(container) {
   // 경적
   const doHonk = () => {
     unlock();
-    sfx.place();
+    playHorn();
     honk(animals, car);
     horn.classList.add('on');
     setTimeout(() => horn.classList.remove('on'), 150);
@@ -204,7 +224,7 @@ export function mount(container) {
     debug.lastTap = best ? best.species : 'miss';
     if (!best) return;
     const res = pokeAnimal(animals, best, car);
-    playAnimalSound(res.sound);
+    playAnimal(res.sound);
     const m = models.get(best.uid);
     if (res.ride === 'board') {
       const anchor = carModel.anchors[best.slot];
@@ -219,7 +239,6 @@ export function mount(container) {
       m.group.scale.setScalar(1);
     }
   }
-  function playAnimalSound() { sfx.place(); } // Task 9에서 실제 녹음으로 교체
 
   // ---------- 크기 ----------
   const resize = () => {
@@ -260,9 +279,10 @@ export function mount(container) {
     carInput.throttle = carInput.targetYaw == null ? 0 : Math.min(1, Math.hypot(stick.x, stick.y));
     const ev = stepCar(car, carInput, terrain, dt);
     updateCarModel(carModel, car);
+    engine.setSpeed(Math.abs(car.speed) / CAR.maxSpeed);
     if (ev.splash) {
       particles.burst(new THREE.Vector3(car.x, car.y + 0.3, car.z), new THREE.Vector3(0, 1, 0), 30, '#d8f2ff', 5, 0.8);
-      sfx.wall();
+      playSplash();
     }
     if (car.inWater && car.speed > 1 && Math.random() < 0.6) {
       const back = new THREE.Vector3(-Math.sin(car.yaw), 0.6, -Math.cos(car.yaw));
@@ -346,6 +366,8 @@ export function mount(container) {
 
   return function unmount() {
     loop.stop();
+    engine.stop();
+    document.removeEventListener('visibilitychange', onVisibility);
     ro.disconnect();
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);

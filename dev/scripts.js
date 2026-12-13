@@ -79,6 +79,21 @@ export async function run(p) {
     pe('pointerup', joy, 1, jr.left + jr.width / 2, jr.top + 10);
     await frames(5);
     (window.__taps ||= []).push({ dragOk, tapOk, moving, joyReleased: J.input.joyId === null });
+  } else if (s === 'sounds') {
+    const snd = await import('../src/games/jungle/sounds.js');
+    const audio = await import('../src/engine/audio.js');
+    await snd.loadAnimalSounds();
+    const errs = [];
+    for (const sp of ['elephant', 'giraffe', 'zebra', 'lion', 'tiger', 'monkey', 'parrot', 'crocodile', 'hippo', 'flamingo']) {
+      try { snd.playAnimal(sp); } catch (e) { errs.push(sp + ':' + e.message); }
+    }
+    try { snd.playHorn(); snd.playSplash(); J.doHonk(); } catch (e) { errs.push('fx:' + e.message); }
+    audio.setMuted(true);
+    try { snd.playAnimal('lion'); J.debug.stick = { x: 0, y: 1 }; await frames(30); } catch (e) { errs.push('muted:' + e.message); }
+    audio.setMuted(false);
+    (window.__taps ||= []).push({ loaded: snd.loadedSounds().sort(), ctx: audio.getAudioContext()?.state, errs });
+  } else if (s === 'credits') {
+    document.querySelector('[aria-label="소리 출처"]').click();
   } else if (s === 'honk') {
     visit(J, p.get('sp') || 'zebra');
     await frames(20);
