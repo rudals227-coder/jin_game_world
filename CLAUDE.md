@@ -78,10 +78,10 @@ export function mount(container) {
 ### 참조 구현: 정글 탐험(`src/games/jungle/`)
 
 **three.js 3D 게임** 예제. 이 프로젝트에서 유일하게 외부 런타임 의존성(`three`)을 쓰며, 게임 모듈이 동적 import되므로 three는 이 게임 청크에만 들어간다(허브 번들에 없음).
-- **순수 모델(three 모름, 테스트 있음)**: `island.js`(시드 기반 섬 생성: 높이맵·지형 종류·연못·나무·바위·스폰, `heightAt`/`typeAt`), `car.js`(아케이드 차 물리: 경사·물·충돌·끼임 복구, `stickToYaw`), `animals.js`(10종 스폰·반응·비켜서기·터치 행동·탑승·경적), `carBricks.js`(진이 블록 차를 브릭 단위 데이터로).
+- **순수 모델(three 모름, 테스트 있음)**: `island.js`(시드 기반 섬 생성: 높이맵·지형 종류·연못·나무·바위·스폰, `heightAt`/`typeAt`), `car.js`(아케이드 차 물리: 자전거 모델 조향·후진·경사·물·해안 미리 제동·충돌·끼임 복구, 충돌은 몸 원 3개 `carCircles` vs 줄기·바위 `island.solids`), `gearbox.js`(엔진음용 rpm·기어), `quality.js`(해상도 자동 조절 판단), `animals.js`(10종 스폰·반응·비켜서기·터치 행동·탑승·경적), `carBricks.js`(진이 블록 차를 브릭 단위 데이터로).
 - **뷰**: `world.js`(지형 메시·바다·하늘·안개·나무 인스턴싱·그림자), `models/`(브릭 그룹 빌더, 차, 블록 동물과 행동 애니메이션), `index.js`(입력·카메라·루프·탭 레이캐스트·파티클).
 - 좌표: 미터, 섬 중심 원점, 지면 x–z, 전방 `(sin yaw, cos yaw)`, three에서 `rotation.y = yaw`.
-- **조이스틱**: 누르는 순간의 카메라 방향을 고정(latch)해 "민 쪽이 가는 쪽". 아래로 당기면 후진이 아니라 돌아서 감. 조이스틱·캔버스 드래그·탭은 pointerId로 분리(멀티터치).
+- **조작**: 좌하단 ◀ ▶ 핸들, 우하단 ▲ 가속 / ▼ 브레이크·후진 + 경적(asset의 '레고 트럭 정글 레이스' 방식). 버튼마다 setPointerCapture로 여러 손가락 동시 입력, 캔버스 드래그(카메라)·탭(동물)은 pointerId로 분리. 창 blur/앱 숨김 시 눌림 초기화.
 - **정리 필수**: unmount에서 루프 정지, 리스너 해제, `disposeScene` + `disposeBrickCache` + `renderer.dispose()` + `renderer.forceContextLoss()` — 안 하면 허브 왕복 시 WebGL 컨텍스트가 샌다.
 - **소리**: 동물 울음은 실제 녹음(`sounds/*.mp3`, 출처 `sounds/CREDITS.md` + 게임 내 ⓘ). `engine/audio.js`의 `getAudioContext()`로 공유 컨텍스트·음소거를 따른다. 엔진·물보라·경적은 합성.
 - 품질 안전장치: 2초 평균 프레임 > 22ms면 pixelRatio를 2→1.5→1.25→1로 낮춤.
