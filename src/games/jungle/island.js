@@ -250,7 +250,7 @@ function scatterObstacles(island, rng) {
     let kind = null;
     if (t === T.FOREST) kind = rng() < 0.45 ? 'palm' : 'broad';
     else if (t === T.FIELD) { if (rng() < 0.06) kind = rng() < 0.5 ? 'bush' : 'palm'; }
-    else if (t === T.HILL) { if (rng() < 0.12) kind = 'broad'; }
+    else if (t === T.HILL) { if (heightAt(island, x, z) < 17 && rng() < 0.12) kind = 'broad'; } // 높은 언덕 꼭대기는 전망을 위해 비움
     if (!kind) continue;
     const r = kind === 'palm' ? 0.8 : kind === 'broad' ? 1.5 : 1.0;
     if (!clearOf(x, z) || normalAt(island, x, z).y < 0.8 || !fits(x, z, r)) continue;
