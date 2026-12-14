@@ -633,7 +633,7 @@ button.toggle.active {
 @media (max-width: 700px) {
   .mgate-card { flex-direction: column; max-width: 440px; }
   .mgate-left { flex: none; }
-  .mgate-left .mgate-pad { margin-top: 0; }
+  .mgate-left .mgate-pad, .mgate-left .mgate-cmp { margin-top: 0; }
   .mgate-right .note-canvas { min-height: 190px; }
 }
 .mgate-card.correct { animation: mgate-pop 0.4s ease; }
@@ -650,32 +650,59 @@ button.toggle.active {
   60% { transform: translateX(-6px); }
   80% { transform: translateX(6px); }
 }
+.mgate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
 .mgate-title {
   font-size: 18px;
   font-weight: 800;
-  margin-bottom: 16px;
 }
-.mgate-dots {
-  display: flex;
-  justify-content: center;
-  gap: 9px;
-  margin-bottom: 6px;
+.mgate-level {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: #ffd84d;
+  font-size: 14px;
+  font-weight: 800;
 }
-.mgate-dots .dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
-  transition: background 0.2s, transform 0.2s;
-}
-.mgate-dots .dot.cur { background: var(--accent); transform: scale(1.25); }
-.mgate-dots .dot.on { background: #5ee08a; }
-.mgate-count {
-  color: var(--muted);
-  font-size: 13px;
-  letter-spacing: 1px;
+/* 문제 유형 칩 (진행 표시) */
+.mgate-chips {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
   margin-bottom: 14px;
 }
+.mgate-chips .chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+  transition: background 0.2s, color 0.2s;
+}
+.mgate-chips .chip.cur { background: var(--surface-2); color: #fff; box-shadow: inset 0 0 0 2px var(--accent); }
+.mgate-chips .chip.on { background: rgba(94, 224, 138, 0.18); color: #5ee08a; }
+/* 이야기 문제 문장 */
+.mgate-story {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+  margin-bottom: 12px;
+}
+.mgate-story[hidden], .mgate-pad[hidden], .mgate-cmp[hidden] { display: none; }
 .mgate-q {
   display: flex;
   align-items: center;
@@ -764,6 +791,24 @@ button.toggle.active {
   font-size: 18px;
   font-weight: 800;
 }
+/* 크기 비교 답 (< = >) */
+.mgate-ans.cmp { min-width: 60px; text-align: center; }
+.mgate-cmp {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: auto;
+}
+.cmpkey {
+  min-height: 72px;
+  font-size: 40px;
+  font-weight: 800;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  touch-action: manipulation;
+}
+.cmpkey:active { background: var(--accent-strong); transform: scale(0.96); }
 /* 성공 폭죽 화면 */
 .mgate.win { background: #06080d; }
 .mgate-fw {

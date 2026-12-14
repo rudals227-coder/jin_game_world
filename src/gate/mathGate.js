@@ -1,16 +1,26 @@
-// 덧셈 관문 — 게임 허브에 들어가기 전 덧셈 5문제를 풀어야 통과.
-//   문제 유형(랜덤): 한자리+한자리 / 두자리+한자리 / 두자리+두자리 / 두자리+한자리+한자리
+// 수학 관문 — 게임 허브에 들어가기 전 5문제를 풀어야 통과.
+//   문제 유형(섞임): 덧셈 / 뺄셈 / 빈칸 / 크기 비교 / 이야기 — 단계(1~5)에 따라 나오는 유형·숫자 범위가 다름.
+//   문제 생성·채점·단계 조절은 순수 모델(problems.js·stories.js), 저장은 store.js.
+//   한 판을 한 번도 안 틀리면 다음엔 한 단계 위, 3번 이상 틀리면 한 단계 아래.
 //   하나 맞히면 다음 문제, 5개 다 맞히면 폭죽 → onPass() 호출로 허브 진입.
 //   필기 노트: 손가락/펜슬로 숫자를 써서 계산 연습(펜·지우개·전체지우기).
 // 계약: mountGate(container, onPass) → unmount()  (라우터가 정리 시 호출)
 import { sfx, resumeAudio } from '../engine/audio.js';
+import { makeRound, checkAnswer, nextLevel, ROUND_SIZE } from './problems.js';
+import { loadLevel, saveLevel, loadRecent, saveRecent } from './store.js';
 
-const N = 5; // 문제 개수
+const N = ROUND_SIZE; // 문제 개수
+const CMP = ['<', '=', '>'];
 
 export function mountGate(container, onPass) {
-  const problems = makeProblems(N);
+  const level = loadLevel();
+  const round = makeRound(level, Math.random, loadRecent());
+  saveRecent(round.recentStories);
+  const problems = round.problems;
   let idx = 0;      // 현재 문제 번호
+  const cur = () => problems[idx];
   let typed = '';   // 입력 중인 답
+  let wrongCount = 0; // 이번 판에서 틀린 제출 수 (단계 조절용)
   let locked = false; // 정답 처리 애니메이션 동안 입력 잠금
   let finished = false;
   let raf = 0;
@@ -21,19 +31,28 @@ export function mountGate(container, onPass) {
   container.appendChild(root);
 
   const card = el('div', 'mgate-card');
+  const head = el('div', 'mgate-head');
   const title = el('div', 'mgate-title');
-  title.textContent = '🎮 덧셈 5문제를 풀면 게임 시작!';
-  const dots = el('div', 'mgate-dots');
-  const dotEls = [];
-  for (let i = 0; i < N; i++) { const d = el('span', 'dot'); dots.appendChild(d); dotEls.push(d); }
-  const count = el('div', 'mgate-count');
-  const q = el('div', 'mgate-q');       // 문제식 (항이 가변이라 refresh에서 다시 그림)
+  title.textContent = '문제 5개를 풀면 게임 시작!';
+  const badge = el('span', 'mgate-level');
+  badge.textContent = `${level}단계`;
+  head.append(title, badge);
+  const chips = el('div', 'mgate-chips');
+  const chipEls = problems.map((p) => {
+    const c = el('span', 'chip');
+    c.textContent = p.label;
+    chips.appendChild(c);
+    return c;
+  });
+  const story = el('div', 'mgate-story'); // 이야기 문제 문장
+  const q = el('div', 'mgate-q');       // 문제식 (토큰이 가변이라 refresh에서 다시 그림)
   const ansBox = el('span', 'mgate-ans');
   const note = buildNote();             // 필기 노트(연습장)
   const pad = buildPad(onKey);
-  // 좌우 2단: 왼쪽=문제/답/숫자패드, 오른쪽=큰 연습장
+  const cmpRow = buildCompare((sym) => answerCompare(sym));
+  // 좌우 2단: 왼쪽=문제/답/입력, 오른쪽=큰 연습장
   const left = el('div', 'mgate-left');
-  left.append(title, dots, count, q, pad);
+  left.append(head, chips, story, q, pad, cmpRow);
   const right = el('div', 'mgate-right');
   right.append(note.wrap);
   card.append(left, right);
@@ -42,49 +61,72 @@ export function mountGate(container, onPass) {
   window.addEventListener('keydown', onKeyDown);
   refresh();
 
+
   // ----- 문제 표시 갱신 -----
   function refresh() {
-    const p = problems[idx];
+    const p = cur();
     q.innerHTML = '';
-    p.terms.forEach((n, i) => {
-      if (i > 0) { const op = el('span', 'op'); op.textContent = '+'; q.appendChild(op); }
-      const b = el('b'); b.textContent = n; q.appendChild(b);
-    });
-    const eq = el('span', 'op'); eq.textContent = '='; q.appendChild(eq);
-    q.appendChild(ansBox);
-    count.textContent = `${idx + 1} / ${N}`;
-    dotEls.forEach((d, i) => {
-      d.className = 'dot' + (i < idx ? ' on' : i === idx ? ' cur' : '');
+    story.hidden = !p.text;
+    story.textContent = p.text || '';
+    if (p.parts) {
+      for (const t of p.parts) {
+        if (t === '?') { q.appendChild(ansBox); continue; }
+        const isNum = /^\d+$/.test(t);
+        const s = el(isNum ? 'b' : 'span', isNum ? '' : 'op');
+        s.textContent = t;
+        q.appendChild(s);
+      }
+    } else {
+      const lab = el('span', 'op'); lab.textContent = '답'; q.append(lab, ansBox);
+    }
+    const cmp = p.input === 'compare';
+    ansBox.classList.toggle('cmp', cmp);
+    pad.hidden = cmp;
+    cmpRow.hidden = !cmp;
+    chipEls.forEach((c, i) => {
+      c.className = 'chip' + (i < idx ? ' on' : i === idx ? ' cur' : '');
     });
     setTyped('');
     note.clear(); // 새 문제 → 노트 비우기
   }
-  function setTyped(v) { typed = v; ansBox.textContent = typed === '' ? '?' : typed; }
+  function setTyped(v) {
+    typed = v;
+    ansBox.textContent = typed === '' ? (cur().input === 'compare' ? '○' : '?') : typed;
+  }
 
   // ----- 입력 -----
   function onKey(k) {
-    if (locked || finished) return;
+    if (locked || finished || cur().input === 'compare') return;
     resumeAudio();
     if (k === 'back') { if (typed) setTyped(typed.slice(0, -1)); return; }
-    if (k === 'ok') { submit(); return; }
-    if (typed.length >= 4) return;            // 최대 4자리(세 항 합도 커버)
-    if (typed === '' && k === '0') return;    // 선행 0 방지
+    if (k === 'ok') { if (typed !== '') judge(typed); return; }
+    if (typed.length >= 4) return;            // 최대 4자리(5단계 답 ≤ 998)
+    if (typed === '' && k === '0' && cur().answer !== 0) return; // 선행 0 방지 (답이 0인 빈칸은 허용)
     setTyped(typed + k);
   }
+  function answerCompare(sym) {
+    if (locked || finished || cur().input !== 'compare') return;
+    resumeAudio();
+    setTyped(sym);
+    judge(sym);
+  }
   function onKeyDown(e) {
+    if (cur().input === 'compare') {
+      // 크기 비교: < = > 키가 곧 답 ('=' 는 확인이 아니라 답)
+      if (CMP.includes(e.key)) { answerCompare(e.key); e.preventDefault(); }
+      return;
+    }
     if (e.key >= '0' && e.key <= '9') { onKey(e.key); e.preventDefault(); }
     else if (e.key === 'Backspace') { onKey('back'); e.preventDefault(); }
     else if (e.key === 'Enter' || e.key === '=') { onKey('ok'); e.preventDefault(); }
   }
 
-  function submit() {
-    if (typed === '') return;
-    const p = problems[idx];
-    if (Number(typed) === p.ans) {
+  function judge(input) {
+    if (checkAnswer(cur(), input)) {
       locked = true;
       sfx.win?.();
       card.classList.add('correct');
-      dotEls[idx].classList.remove('cur'); dotEls[idx].classList.add('on');
+      chipEls[idx].classList.remove('cur'); chipEls[idx].classList.add('on');
       later(() => {
         card.classList.remove('correct');
         idx++;
@@ -92,6 +134,7 @@ export function mountGate(container, onPass) {
         else { locked = false; refresh(); }
       }, 480);
     } else {
+      wrongCount++;
       sfx.lose?.();
       card.classList.remove('wrong'); void card.offsetWidth; // 리플로우로 애니메이션 재시작
       card.classList.add('wrong');
@@ -102,6 +145,7 @@ export function mountGate(container, onPass) {
   // ----- 성공: 폭죽 → 허브 -----
   function success() {
     finished = true;
+    saveLevel(nextLevel(level, wrongCount));
     note.destroy();
     root.classList.add('win');
     root.innerHTML = '';
@@ -286,22 +330,19 @@ function buildPad(onKey) {
   return pad;
 }
 
-// 문제 5개 생성 — 네 유형에서 랜덤
-function makeProblems(n) {
-  // s: 1+1 / m: 2+1 / l: 2+2 / t: 2+1+1(세 항)
-  const types = ['s', 'm', 'l', 't'];
-  const rnd = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const t = types[Math.floor(Math.random() * types.length)];
-    let terms;
-    if (t === 's') terms = [rnd(1, 9), rnd(1, 9)];
-    else if (t === 'm') terms = [rnd(10, 99), rnd(1, 9)];
-    else if (t === 'l') terms = [rnd(10, 99), rnd(10, 99)];
-    else terms = [rnd(10, 99), rnd(1, 9), rnd(1, 9)];
-    out.push({ terms, ans: terms.reduce((a, b) => a + b, 0) });
+// 크기 비교 버튼 (< = >) — 크기 비교 문제에서 숫자패드 대신 표시
+function buildCompare(onPick) {
+  const row = el('div', 'mgate-cmp');
+  for (const sym of CMP) {
+    const b = document.createElement('button');
+    b.className = 'cmpkey';
+    b.textContent = sym;
+    b.setAttribute('aria-label', sym === '<' ? '오른쪽이 더 커요' : sym === '>' ? '왼쪽이 더 커요' : '같아요');
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); onPick(sym); });
+    row.appendChild(b);
   }
-  return out;
+  row.hidden = true;
+  return row;
 }
 
 function el(tag, className) {
