@@ -107,6 +107,22 @@ test('kindsForLevel: 단계가 오를수록 유형 추가', () => {
   assert.deepEqual(kindsForLevel(1), ['add', 'sub']);
   assert.ok(kindsForLevel(2).includes('blank') && !kindsForLevel(2).includes('compare'));
   assert.ok(kindsForLevel(3).includes('compare'));
+  assert.ok(!kindsForLevel(3).includes('story'));
+  assert.ok(kindsForLevel(4).includes('story') && kindsForLevel(5).includes('story'));
+});
+
+test('makeRound: 이야기 문제는 templateId 를 recentStories 에 기록', () => {
+  const rng = rngFrom(55);
+  let recent = [];
+  let seen = 0;
+  for (let i = 0; i < 100; i++) {
+    const r = makeRound(5, rng, recent);
+    const stories = r.problems.filter((p) => p.kind === 'story');
+    seen += stories.length;
+    for (const s of stories) assert.ok(r.recentStories.includes(s.templateId));
+    recent = r.recentStories;
+  }
+  assert.ok(seen > 0, '이야기 문제가 한 번은 나와야 함');
 });
 
 test('nextLevel: 0회 틀림 +1, 3회 이상 −1, 1..5 범위', () => {

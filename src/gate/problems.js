@@ -4,11 +4,13 @@
 //   text : 이야기 문제 문장 (parts 는 null)
 //   input: 'pad'(숫자패드) | 'compare'(< = > 버튼)
 import { pickPair, pickAddTerms, randInt } from './numbers.js';
+import { makeStory, pushRecent } from './stories.js';
 
 export const LEVEL_MIN = 1;
 export const LEVEL_MAX = 5;
 export const START_LEVEL = 3;
 export const ROUND_SIZE = 5;
+const MAX_STORIES = 2;
 const MINUS = '−'; // U+2212
 
 export const KIND_LABEL = {
@@ -23,6 +25,7 @@ export function kindsForLevel(level) {
   const kinds = ['add', 'sub'];
   if (level >= 2) kinds.push('blank');
   if (level >= 3) kinds.push('compare');
+  if (level >= 4) kinds.push('story');
   return kinds;
 }
 
@@ -92,9 +95,19 @@ function shuffle(arr, rng) {
 export function makeRound(level, rng, recentStories = []) {
   const pool = kindsForLevel(level);
   const kinds = ['add', 'sub'];
-  while (kinds.length < ROUND_SIZE) kinds.push(pool[Math.floor(rng() * pool.length)]);
-  const problems = kinds.map((k) => MAKERS[k](level, rng));
-  return { problems: shuffle(problems, rng), recentStories: [...recentStories] };
+  while (kinds.length < ROUND_SIZE) {
+    const k = pool[Math.floor(rng() * pool.length)];
+    if (k === 'story' && kinds.filter((x) => x === 'story').length >= MAX_STORIES) continue;
+    kinds.push(k);
+  }
+  let recent = [...recentStories];
+  const problems = kinds.map((k) => {
+    if (k !== 'story') return MAKERS[k](level, rng);
+    const s = makeStory(level, rng, recent);
+    recent = pushRecent(recent, s.templateId);
+    return { ...mk('story', null, s.answer, { templateId: s.templateId }), text: s.text };
+  });
+  return { problems: shuffle(problems, rng), recentStories: recent };
 }
 
 export function checkAnswer(problem, input) {
