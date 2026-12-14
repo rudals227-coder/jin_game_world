@@ -108,6 +108,16 @@ export const games = [
     cover: tictactoeCover,
     load: () => import('./tictactoe/index.js'),
   },
+  {
+    id: 'jungle',
+    title: '정글 탐험',
+    desc: '블록 차로 정글 섬의 동물을 만나자.',
+    tagline: '진이가 만든 블록 차를 몰고 언덕과 들판을 넘어, 정글 섬의 동물 친구들을 만나 보세요.',
+    tags: ['탐험', '3D', '터치'],
+    accent: '#7cc242',
+    cover: jungleCover,
+    load: () => import('./jungle/index.js'),
+  },
   // [비활성화] 배틀 아레나 — 나중에 다시 켜려면 이 블록 주석을 해제.
   // {
   //   id: 'battle',
@@ -571,6 +581,54 @@ function tictactoeCover(uid = 'tt') {
     ${grid}
     ${marks}
     <line x1="${cc(0).x}" y1="${cc(0).y}" x2="${cc(8).x}" y2="${cc(8).y}" stroke="${CX}" stroke-width="6" stroke-linecap="round" opacity="0.5"/>
+  </svg>`;
+}
+
+// 정글 탐험: 초록 언덕 + 야자수 + 진이 블록 차(연두 운전석·하늘색 짐칸·회색 격자 지붕·큰 바퀴).
+function jungleCover(uid = 'j') {
+  const W = 400, H = 240;
+  const palm = (x, y, s) => `<g transform="translate(${x},${y}) scale(${s})">
+      <path d="M0,0 Q-4,-40 4,-80" stroke="#8a5a2b" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <g fill="#3f9a3a">
+        <path d="M4,-80 Q-30,-95 -50,-70 Q-25,-82 4,-78Z"/>
+        <path d="M4,-80 Q35,-98 55,-72 Q28,-84 4,-78Z"/>
+        <path d="M4,-80 Q-8,-110 -30,-112 Q-6,-100 4,-80Z"/>
+        <path d="M4,-80 Q20,-112 42,-108 Q18,-100 4,-80Z"/>
+      </g>
+    </g>`;
+  // 루프랙 격자
+  let grid = '';
+  for (let i = 0; i <= 8; i++) grid += `<line x1="${118 + i * 10}" y1="98" x2="${108 + i * 10}" y2="108" stroke="#4f5356" stroke-width="1.6"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="jsky-${uid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#6ec3f5"/>
+        <stop offset="1" stop-color="#d8f0ff"/>
+      </linearGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#jsky-${uid})"/>
+    <path d="M0,150 Q80,95 170,140 T400,120 L400,240 L0,240Z" fill="#6aa84f"/>
+    <path d="M0,185 Q120,150 230,180 T400,170 L400,240 L0,240Z" fill="#8cc152"/>
+    ${palm(330, 175, 1)}
+    ${palm(40, 160, 0.8)}
+    <g transform="translate(0,6)">
+      <rect x="104" y="104" width="100" height="10" rx="2" fill="#6c6e68"/>
+      ${grid}
+      <rect x="106" y="114" width="96" height="50" fill="#a0a5a9"/>
+      <rect x="106" y="114" width="96" height="10" fill="#e4cd9e"/>
+      <rect x="140" y="122" width="44" height="30" fill="#aee9ef" opacity="0.85"/>
+      <rect x="112" y="126" width="22" height="22" fill="#aee9ef" opacity="0.6"/>
+      <rect x="106" y="152" width="96" height="6" fill="#36aebf"/>
+      <rect x="204" y="118" width="40" height="46" fill="#a5ca18"/>
+      <path d="M210,118 L236,118 L244,100 L214,100Z" fill="#635f52" opacity="0.85"/>
+      <path d="M212,96 L226,84 L230,96Z" fill="#f4f4f4"/>
+      <rect x="244" y="134" width="50" height="30" fill="#a0a5a9"/>
+      <rect x="244" y="146" width="40" height="8" fill="#c91a09"/>
+      <rect x="290" y="132" width="10" height="14" fill="#fe8a18"/>
+      <rect x="104" y="158" width="196" height="10" rx="3" fill="#f2cd37"/>
+      <circle cx="140" cy="172" r="24" fill="#1b2a34"/><circle cx="140" cy="172" r="11" fill="#a0a5a9"/>
+      <circle cx="262" cy="172" r="24" fill="#1b2a34"/><circle cx="262" cy="172" r="11" fill="#a0a5a9"/>
+    </g>
   </svg>`;
 }
 
