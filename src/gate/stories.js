@@ -64,14 +64,14 @@ export function makeStory(level, rng, recent = []) {
   if (!cands.length) cands = usable;
   const tpl = pick(cands, rng);
 
-  // 이야기 숫자는 두 자리까지 (세 자리 사탕은 어색하므로 최대 4단계 범위)
+  // 이야기 숫자는 두 자리까지 (세 자리 사탕은 어색하므로 3단계 범위까지만)
   let a, b, answer;
   if (tpl.op === 'mul') {
     a = randInt(2, 5, rng);
     b = randInt(2, 5, rng);
     answer = a * b;
   } else {
-    const [x, y] = pickPair(Math.min(level, 4), rng);
+    const [x, y] = pickPair(Math.min(level, 3), rng);
     if (tpl.op === 'add') { a = x; b = y; answer = x + y; }
     else { a = x + y; b = y; answer = x; } // 큰 수 먼저
   }

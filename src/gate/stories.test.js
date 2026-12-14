@@ -44,6 +44,7 @@ test('makeStory L4/L5 x 500회: 자리표시자 없음, 문장 속 숫자로 계
       assert.ok(Number.isInteger(s.answer) && s.answer >= 0, s.text);
       const nums = (s.text.match(/\d+/g) || []).map(Number);
       assert.equal(nums.length, 2, s.text);
+      assert.ok(nums.every((n) => n <= 99) && s.answer <= 99, `이야기 숫자는 두 자리까지: ${s.text}`);
       const op = byId[s.templateId].op;
       const want =
         op === 'add' ? nums[0] + nums[1] : op === 'mul' ? nums[0] * nums[1] : Math.abs(nums[0] - nums[1]);

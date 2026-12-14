@@ -111,6 +111,7 @@ export function mountGate(container, onPass) {
     judge(sym);
   }
   function onKeyDown(e) {
+    if (locked || finished) return; // 정답 처리 중·통과 후(폭죽)에는 키 무시
     if (cur().input === 'compare') {
       // 크기 비교: < = > 키가 곧 답 ('=' 는 확인이 아니라 답)
       if (CMP.includes(e.key)) { answerCompare(e.key); e.preventDefault(); }

@@ -1,5 +1,6 @@
 import { games, genericCover } from '../games/registry.js';
 import { pickHub, readLastGame, formatDate } from './picks.js';
+import { escapeHtml as esc } from './html.js';
 
 // 허브(메인) 화면.
 //   헤더: 로고 + 오늘 날짜
@@ -11,29 +12,30 @@ export function mountHub(container) {
   root.className = 'hub';
 
   let uid = 0;
+  const accentOf = (g) => esc(g.accent || '#4f8cff');
   const coverFor = (g) => (g.cover ? g.cover('c' + uid++) : genericCover(g, 'c' + uid++));
   const now = new Date();
   const { cont, today, duo } = pickHub(games, { lastId: readLastGame(), date: now });
 
   const contHtml = `
-    <div class="cont-card" data-id="${cont.game.id}" style="--accent:${cont.game.accent || '#4f8cff'}">
+    <div class="cont-card" data-id="${esc(cont.game.id)}" style="--accent:${accentOf(cont.game)}">
       <div class="cont-art">${coverFor(cont.game)}</div>
       <div class="cont-body">
         <span class="cont-badge">${cont.resumed ? '지난번에 하던 게임' : '처음 해 볼까?'}</span>
-        <h1 class="cont-title">${cont.game.title}</h1>
-        <p class="cont-desc">${cont.game.tagline || cont.game.desc || ''}</p>
-        <button class="cont-play" data-id="${cont.game.id}">${cont.resumed ? '이어서 하기' : '시작하기'}</button>
+        <h1 class="cont-title">${esc(cont.game.title)}</h1>
+        <p class="cont-desc">${esc(cont.game.tagline || cont.game.desc)}</p>
+        <button class="cont-play" data-id="${esc(cont.game.id)}">${cont.resumed ? '이어서 하기' : '시작하기'}</button>
       </div>
     </div>`;
 
   const miniHtml = (g, label) =>
     g
-      ? `<div class="mini-card" data-id="${g.id}" style="--accent:${g.accent || '#4f8cff'}">
+      ? `<div class="mini-card" data-id="${esc(g.id)}" style="--accent:${accentOf(g)}" tabindex="0" role="button" aria-label="${esc(label + ' ' + g.title)}">
            <div class="mini-art">${coverFor(g)}</div>
            <div class="mini-body">
-             <span class="mini-label">${label}</span>
-             <span class="mini-title">${g.title}</span>
-             <span class="mini-desc">${g.desc || ''}</span>
+             <span class="mini-label">${esc(label)}</span>
+             <span class="mini-title">${esc(g.title)}</span>
+             <span class="mini-desc">${esc(g.desc)}</span>
            </div>
          </div>`
       : '';
@@ -41,9 +43,9 @@ export function mountHub(container) {
   const tilesHtml = games
     .map(
       (g) => `
-      <div class="tile" data-id="${g.id}" style="--accent:${g.accent || '#4f8cff'}">
+      <div class="tile" data-id="${esc(g.id)}" style="--accent:${accentOf(g)}" tabindex="0" role="button" aria-label="${esc(g.title)}">
         <div class="tile-art">${coverFor(g)}</div>
-        <div class="tile-name">${g.title}</div>
+        <div class="tile-name">${esc(g.title)}</div>
       </div>`
     )
     .join('');
@@ -73,10 +75,21 @@ export function mountHub(container) {
   }
   root.addEventListener('click', onClick);
 
+  // 키보드: 포커스된 작은 카드/타일에서 Enter·Space → 이동 (큰 카드는 안의 버튼이 담당)
+  function onKeyDown(e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const target = e.target.closest('[role="button"][data-id]');
+    if (!target || !root.contains(target)) return;
+    e.preventDefault();
+    location.hash = `#/game/${target.dataset.id}`;
+  }
+  root.addEventListener('keydown', onKeyDown);
+
   container.appendChild(root);
 
   return function unmount() {
     root.removeEventListener('click', onClick);
+    root.removeEventListener('keydown', onKeyDown);
     root.remove();
   };
 }

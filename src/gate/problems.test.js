@@ -25,12 +25,14 @@ test('pickPair: 단계별 숫자 범위 규칙 (각 500회)', () => {
     [a, b] = pickPair(2, rng);
     assert.ok(inRange(a, 10, 99) && inRange(b, 1, 9), `L2 ${a},${b}`);
     assert.ok((a % 10) + b <= 9, `L2 받아올림 없음 ${a},${b}`);
-    for (const L of [3, 4]) {
-      [a, b] = pickPair(L, rng);
-      assert.ok(inRange(a, 10, 89) && inRange(b, 10, 89), `L${L} ${a},${b}`);
-      assert.ok((a % 10) + (b % 10) >= 10, `L${L} 받아올림 ${a},${b}`);
-      assert.ok(a + b <= 99, `L${L} 합 ≤ 99 ${a},${b}`);
-    }
+    [a, b] = pickPair(3, rng);
+    assert.ok(inRange(a, 10, 89) && inRange(b, 10, 89), `L3 ${a},${b}`);
+    assert.ok((a % 10) + (b % 10) >= 10, `L3 받아올림 ${a},${b}`);
+    assert.ok(a + b <= 99, `L3 합 ≤ 99 ${a},${b}`);
+    [a, b] = pickPair(4, rng);
+    assert.ok(inRange(a, 10, 99) && inRange(b, 10, 99), `L4 ${a},${b}`);
+    assert.ok((a % 10) + (b % 10) >= 10, `L4 일의 자리 받아올림 ${a},${b}`);
+    assert.ok(a + b >= 100, `L4 합 ≥ 100 (십의 자리도 받아올림) ${a},${b}`);
     [a, b] = pickPair(5, rng);
     assert.ok(inRange(a, 100, 899) && inRange(b, 10, 99), `L5 ${a},${b}`);
     assert.ok((a % 10) + (b % 10) >= 10, `L5 받아올림 ${a},${b}`);

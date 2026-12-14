@@ -245,7 +245,11 @@ button.toggle.active {
   border: 2px solid transparent;
   transition: border-color 0.15s;
 }
-.tile:hover .tile-art { border-color: var(--accent); }
+.tile:hover .tile-art,
+.tile:focus-visible .tile-art { border-color: var(--accent); }
+.tile:focus-visible { outline: none; }
+.mini-card:focus-visible,
+.cont-play:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .tile-name {
   margin-top: 8px;
   font-size: 15px;

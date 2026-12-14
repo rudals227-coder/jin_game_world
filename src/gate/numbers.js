@@ -3,7 +3,8 @@
 // 받아내림 여부가 덧셈의 받아올림과 같아지게 한다.
 //   L1: 한 자리 + 한 자리
 //   L2: 두 자리 + 한 자리, 받아올림 없음
-//   L3·L4: 두 자리 + 두 자리, 일의 자리 받아올림, 합 ≤ 99
+//   L3: 두 자리 + 두 자리, 일의 자리 받아올림, 합 ≤ 99
+//   L4: 두 자리 + 두 자리, 일의·십의 자리 모두 받아올림 (합 100..198)
 //   L5: 세 자리 + 두 자리, 일의 자리 받아올림
 
 export function randInt(lo, hi, rng) {
@@ -20,10 +21,14 @@ export function pickPair(level, rng) {
       if (a % 10 === 9) continue;
       b = randInt(1, 9 - (a % 10), rng);
       return [a, b];
-    } else if (level <= 4) {
+    } else if (level === 3) {
       a = randInt(10, 89, rng);
       b = randInt(10, 89, rng);
       if ((a % 10) + (b % 10) >= 10 && a + b <= 99) return [a, b];
+    } else if (level === 4) {
+      a = randInt(10, 99, rng);
+      b = randInt(10, 99, rng);
+      if ((a % 10) + (b % 10) >= 10 && a + b >= 100) return [a, b];
     } else {
       a = randInt(100, 899, rng);
       b = randInt(10, 99, rng);
