@@ -517,6 +517,13 @@ button.toggle.active {
 .tt-btn.rot { width: 84px; background: rgba(176, 108, 240, 0.28); border-color: rgba(176, 108, 240, 0.5); }
 .tt-btn.hard { background: rgba(77, 210, 230, 0.22); border-color: rgba(77, 210, 230, 0.45); }
 .tt-btn:active { background: var(--accent-strong); }
+/* 휴대폰 세로: 버튼 5개가 한 줄에 들어가도록 */
+@media (max-width: 400px) {
+  .tetris-controls { gap: 8px; }
+  .tt-group { gap: 6px; }
+  .tt-btn { width: 54px; }
+  .tt-btn.rot { width: 70px; }
+}
 .lander-controls .ctrl {
   pointer-events: auto;
   width: 74px;
@@ -608,7 +615,7 @@ button.toggle.active {
   min-height: 340px;
 }
 /* 좁은 화면(세로 모드 등): 다시 위아래로 쌓기 */
-@media (max-width: 700px) {
+@media (max-width: 700px) and (min-height: 501px) {
   .mgate-card { flex-direction: column; max-width: 440px; }
   .mgate-left { flex: none; }
   .mgate-left .mgate-pad, .mgate-left .mgate-cmp { margin-top: 0; }
@@ -787,6 +794,21 @@ button.toggle.active {
   touch-action: manipulation;
 }
 .cmpkey:active { background: var(--accent-strong); transform: scale(0.96); }
+/* 낮은 화면(휴대폰 가로): 숫자패드가 화면 안에 들어오도록 촘촘하게 */
+@media (max-height: 500px) {
+  .mgate { padding: 8px; }
+  .mgate-card { padding: 12px 14px; gap: 14px; }
+  .mgate-head { margin-bottom: 6px; }
+  .mgate-title { font-size: 15px; }
+  .mgate-chips { margin-bottom: 6px; }
+  .mgate-chips .chip { padding-top: 4px; padding-bottom: 4px; }
+  .mgate-q { font-size: 30px; margin-bottom: 8px; min-height: 40px; }
+  .mgate-story { font-size: 15px; margin-bottom: 6px; }
+  .mgate-pad, .mgate-cmp { gap: 6px; }
+  .mkey { padding: 7px 0; font-size: 20px; }
+  .cmpkey { min-height: 52px; font-size: 32px; }
+  .mgate-right .note-canvas { min-height: 200px; }
+}
 /* 성공 폭죽 화면 */
 .mgate.win { background: #06080d; }
 .mgate-fw {
@@ -977,6 +999,23 @@ button.toggle.active {
 .jungle-horn.on {
   transform: scale(0.92);
   background: #ffb04a;
+}
+/* 휴대폰 세로(좁은 폭): 버튼을 줄이고 경적을 ▶ 와 ▲▼ 사이 빈칸으로 */
+@media (max-width: 480px) {
+  .jungle-pad { bottom: calc(16px + var(--safe-bottom)); }
+  .jungle-pad-left { left: calc(14px + var(--safe-left)); gap: 10px; }
+  .jungle-pad-right { right: calc(14px + var(--safe-right)); gap: 10px; }
+  .jungle-btn { width: 72px; height: 72px; font-size: 28px; }
+  .jungle-gas { width: 84px; height: 84px; }
+  .jungle-rev { width: 60px; height: 60px; font-size: 22px; }
+  .jungle-horn {
+    right: calc(14px + 84px + 12px + var(--safe-right));
+    bottom: calc(22px + var(--safe-bottom));
+    width: 60px;
+    height: 60px;
+    font-size: 14px;
+    border-width: 3px;
+  }
 }
 .jungle-credits {
   position: absolute;
