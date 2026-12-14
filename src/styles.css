@@ -68,7 +68,7 @@ button.toggle.active {
 /* ---------- hub (Steam 스타일 라이브러리) ---------- */
 .hub {
   --accent: #4f8cff;
-  max-width: 1100px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 18px 20px 64px;
 }
@@ -88,204 +88,178 @@ button.toggle.active {
 /* header */
 .hub-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 14px;
-  padding: 6px 4px 22px;
+  padding: 6px 4px 20px;
 }
 .brand {
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: 2px;
-  font-size: 20px;
+  font-size: 22px;
   display: flex;
   align-items: center;
   gap: 9px;
 }
 .brand-mark {
-  color: var(--accent);
-  filter: drop-shadow(0 0 8px rgba(79, 140, 255, 0.6));
+  color: #ffd23f;
+  filter: drop-shadow(0 0 8px rgba(255, 210, 63, 0.5));
 }
-.brand-sub {
+.hub-date {
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 3px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
-/* hero (추천 배너) */
-.hero {
+/* 위 행: 이어서 하기 큰 카드 + 작은 카드 2개 */
+.hub-top {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 30px;
+}
+.cont-card {
+  flex: 1.7 1 0;
   position: relative;
-  border-radius: 20px;
-  overflow: hidden;
   min-height: 300px;
+  border-radius: 24px;
+  overflow: hidden;
   display: flex;
   align-items: flex-end;
+  cursor: pointer;
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  margin-bottom: 36px;
 }
-.hero-art {
+.cont-art {
   position: absolute;
   inset: 0;
 }
-.hero-art svg {
+.cont-art svg,
+.mini-art svg,
+.tile-art svg {
   width: 100%;
   height: 100%;
   display: block;
 }
 /* 텍스트 가독성용 어두운 그라데이션 */
-.hero::after {
+.cont-card::after {
   content: '';
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(7, 9, 13, 0.94) 0%, rgba(7, 9, 13, 0.6) 42%, rgba(7, 9, 13, 0.05) 78%),
-    linear-gradient(0deg, rgba(7, 9, 13, 0.9), transparent 55%);
+    linear-gradient(90deg, rgba(7, 9, 13, 0.85) 0%, rgba(7, 9, 13, 0.4) 50%, transparent 80%),
+    linear-gradient(0deg, rgba(7, 9, 13, 0.9), transparent 60%);
 }
-.hero-body {
+.cont-body {
   position: relative;
   z-index: 1;
-  padding: 34px;
-  max-width: 560px;
+  padding: 28px;
+  max-width: 520px;
 }
-.hero-badge {
+.cont-badge {
   display: inline-block;
-  font-size: 11px;
-  letter-spacing: 2px;
+  font-size: 13px;
   font-weight: 700;
-  color: #fff;
-  background: var(--accent);
-  padding: 5px 11px;
-  border-radius: 20px;
-  margin-bottom: 14px;
-}
-.hero-title {
-  font-size: 38px;
-  font-weight: 800;
-  line-height: 1.1;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 6px 12px;
+  border-radius: 999px;
   margin-bottom: 10px;
 }
-.hero-desc {
-  color: #c7cedb;
+.cont-title {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1.1;
+  margin-bottom: 8px;
+}
+.cont-desc {
+  color: #d3d9e4;
   font-size: 15px;
-  line-height: 1.55;
-  margin-bottom: 16px;
+  line-height: 1.5;
+  margin-bottom: 18px;
 }
-.hero-tags {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 22px;
-}
-.btn-play {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.18)), var(--accent);
+.cont-play {
+  background: #ffd23f;
+  color: #1a1a1a;
   border: none;
-  color: #fff;
-  font-weight: 700;
-  font-size: 16px;
-  padding: 13px 30px;
-  border-radius: 12px;
+  font-size: 19px;
+  font-weight: 900;
+  padding: 15px 28px;
+  border-radius: 16px;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
-
-/* tag pill (공용) */
-.tag {
-  font-size: 12px;
-  color: #dfe5ef;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 5px 11px;
-  border-radius: 20px;
+.mini-col {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
-
-/* library grid */
-.lib-title {
-  font-size: 18px;
-  font-weight: 700;
-  margin: 0 4px 16px;
+.mini-card {
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-.lib-title::before {
-  content: '';
-  width: 4px;
-  height: 18px;
-  background: var(--accent);
-  border-radius: 2px;
-}
-.lib-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 18px;
-}
-.game-card {
-  --accent: #4f8cff;
-  background: #141922;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #1c2431;
   border: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.mini-card:hover { border-color: var(--accent); }
+.mini-card:active, .cont-card:active, .tile:active { transform: scale(0.98); }
+.mini-art {
+  flex: none;
+  width: 92px;
+  height: 92px;
   border-radius: 16px;
   overflow: hidden;
+}
+.mini-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mini-label { color: var(--muted); font-size: 13px; }
+.mini-title { font-size: 21px; font-weight: 800; }
+.mini-desc { color: #aab3c2; font-size: 13px; line-height: 1.4; }
+
+/* 모든 게임 타일 */
+.lib-title {
+  font-size: 19px;
+  font-weight: 800;
+  margin: 0 4px 14px;
+}
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 18px 16px;
+}
+.tile {
   cursor: pointer;
-  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+  transition: transform 0.15s;
 }
-.game-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--accent);
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55);
-}
-.game-card:active {
-  transform: scale(0.98);
-}
-.card-cover {
-  position: relative;
-  aspect-ratio: 16 / 10;
+.tile-art {
+  aspect-ratio: 16 / 11;
+  border-radius: 18px;
   overflow: hidden;
+  border: 2px solid transparent;
+  transition: border-color 0.15s;
 }
-.card-cover svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.card-play {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(8, 10, 14, 0.35);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.card-play span {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  font-size: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-left: 3px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
-}
-.game-card:hover .card-play {
-  opacity: 1;
-}
-.card-info {
-  padding: 12px 14px 15px;
-}
-.card-name {
+.tile:hover .tile-art { border-color: var(--accent); }
+.tile-name {
+  margin-top: 8px;
+  font-size: 15px;
   font-weight: 700;
-  font-size: 16px;
-  margin-bottom: 9px;
+  text-align: center;
+  word-break: keep-all;
 }
-.card-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.card-tags .tag {
-  font-size: 11px;
-  padding: 3px 9px;
+
+/* 좁은 화면(세로·분할 화면): 위 행을 세로로 */
+@media (max-width: 760px) {
+  .hub-top { flex-direction: column; }
+  .cont-card { min-height: 240px; }
+  .cont-title { font-size: 32px; }
+  .tile-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 }
 
 /* ---------- game screen ---------- */

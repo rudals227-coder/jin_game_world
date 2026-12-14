@@ -15,7 +15,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run preview` — 빌드 결과 로컬 확인
 - 배포: `dist/`를 정적 호스팅(GitHub Pages 등)에 업로드. `vite.config.js`의 `base: './'` 덕분에 서브경로 호스팅에서도 자산 경로가 유지된다.
 
-테스트 러너는 아직 없음. 모델 로직(`games/*/puzzle.js`, `editor.js`)은 캔버스에 의존하지 않는 순수 함수라 단위 테스트를 붙이기 쉽다.
+- `npm test` — 단위 테스트(Node 내장 `node:test`, `src/**/*.test.js`). 추가 의존성 없음.
+
+테스트는 순수 모델 파일 옆에 `*.test.js`로 둔다(현재 `src/gate/`, `src/hub/`). 모델 로직(`games/*/puzzle.js`, `editor.js` 등)은 캔버스에 의존하지 않는 순수 함수라 단위 테스트를 붙이기 쉽다.
 
 ## Architecture
 
@@ -71,6 +73,20 @@ export function mount(container) {
 ### 참조 구현: 광산 채굴(`src/games/mining/`)
 
 팩맨 스타일 격자 미로 게임. `maze.js`(순수 모델: 타일 상수·ASCII 레벨 파싱·`passable`/`isDiggable`/`collectAt`/`dig`/`gemsRemaining`)와 `index.js`(뷰) 분리. 이동은 **격자 정렬 + 방향 버퍼링**: 엔티티는 셀 단위 float 좌표로 인접 셀 중심(`target`)을 향해 이동, 중심 도달 시에만 방향 재결정(`want`). 몬스터 AI는 교차로에서 그리디(추적)/랜덤(배회), 후진 금지. 조작은 `.dpad`(십자, styles.css) — pointerdown으로 `want` 설정(누른 방향 유지) + 키보드. 벽 파기(`%`)가 팩맨 대비 차별 기능.
+
+### 수학 관문 (`src/gate/`)
+
+라우터가 새로고침 전까지 한 번, 어떤 경로든 먼저 띄우는 5문제 관문. 모델/뷰 분리:
+- `numbers.js` — 단계(1~5)별 숫자 범위 `pickPair`/`pickAddTerms`. 뺄셈은 항상 `(a+b) − b`로 만들어 받아내림이 덧셈 받아올림과 같아짐.
+- `problems.js` — `makeRound(level, rng, recentStories)`로 5문제(덧셈·뺄셈 필수 + 단계별 빈칸·크기 비교·이야기), `checkAnswer`, `nextLevel(level, wrongCount)`(0회 +1, 3회 이상 −1). 문제는 `parts` 토큰(`'?'`=답 자리) 또는 이야기 `text`.
+- `stories.js` — 이야기 문장 틀(`TEMPLATES`)·물건·인물, 받침 조사 `josa`, 최근 10개 틀 반복 방지 `pushRecent`.
+- `store.js` — 단계·최근 틀 localStorage 저장(`jgw.gate.level`, `jgw.gate.recentStories`). 접근 실패·깨진 값이면 기본값.
+- `mathGate.js` — 뷰: 유형 칩·단계 배지·숫자패드/비교 버튼(`<` `=` `>`)·연습장·폭죽.
+
+### 허브 (`src/hub/`)
+
+- `picks.js` — 순수: `pickHub(games, {lastId, date})` → 이어서 하기(마지막 게임, 없으면 `jungle`, 그것도 없으면 첫 게임)·오늘 추천(날짜별, 혼자 하는 게임 우선)·둘이서(`'2인 대전'` 태그). 마지막 게임은 라우터가 mount 후 `recordLastGame`(`jgw.lastGame`)으로 기록.
+- `hub.js` — 뷰: 로고+날짜 헤더, 큰 카드 + 작은 카드 2개, 모든 게임 타일(레지스트리 `cover` 사용). 새 게임은 레지스트리 추가만으로 타일·추천 후보가 된다.
 
 ## iPad Safari 규약 (전 게임 공통)
 
