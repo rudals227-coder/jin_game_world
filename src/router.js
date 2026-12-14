@@ -1,6 +1,7 @@
 import { mountHub } from './hub/hub.js';
 import { getGame } from './games/registry.js';
 import { mountGate } from './gate/mathGate.js';
+import { recordLastGame } from './hub/picks.js';
 
 // 해시 기반 라우터.
 //   #/            → 허브
@@ -44,6 +45,7 @@ export function startRouter(container) {
       const mod = await game.load();
       if (parseHash(location.hash).id !== route.id) return;
       currentUnmount = mod.mount(container);
+      recordLastGame(route.id); // 허브 '이어서 하기'용
       return;
     }
 
