@@ -3,7 +3,11 @@
 //   place&at=shallow|mid|deep|secret|arch&light=1 : 잠수함을 해당 장소로 옮김(light=1이면 라이트 켬)
 //   look&side=front|left|top       : 잠수함을 옆에서 보는 카메라(모델 확인용)
 //   blur                           : ▲ 버튼 누른 채 blur → 1초간 위치 변화 없으면 BLUR_OK
+//   grab&type=chest&shot=mid       : 그 종류 하나 위로 잠수함을 옮기고 🦀 반복 → GRAB_OK <type> <press수> <도감 증가>, SAVE_OK
+//                                    shot=mid 이면 마지막 누름의 집는 순간에서 멈춤(캡처용)
+//   book                           : 도감 열기
 // 결과는 console.log 로 남기고, 헤드리스 캡처는 마지막 화면을 찍는다.
+import { loadCollection, PICKUPS } from '../src/games/ocean/collection.js';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 헤드리스에선 RAF가 드물게 돌므로 게임 프레임을 직접 진행
 const frames = (n) => { for (let i = 0; i < n; i++) window.__ocean.frame(1 / 60); };
@@ -68,6 +72,31 @@ export async function run(params) {
     const x = s.x, z = s.z;
     frames(60);
     console.log(Math.hypot(s.x - x, s.z - z) < 0.01 && !b.fwd ? 'BLUR_OK' : 'BLUR_FAIL');
+  }
+  else if (name === 'grab') {
+    const type = params.get('type') || 'shell';
+    const s = O.sub;
+    const it = O.sea.items.filter((q) => q.type === type && !q.taken).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+    s.yaw = 0.6;
+    s.x = it.x - Math.sin(s.yaw) * 1; s.z = it.z - Math.cos(s.yaw) * 1; s.y = Math.min(-2, it.y + 3.5);
+    s.speed = 0; s.vy = 0;
+    O.snapCam();
+    frames(10);
+    const before = Object.values(O.getCol()).reduce((a, b) => a + b, 0);
+    let presses = 0;
+    for (let n = 0; n < 5 && !it.taken; n++) {
+      O.doClaw(); presses++;
+      const last = it.stuck <= 1;
+      if (params.get('shot') === 'mid' && last) { frames(42); break; }
+      frames(100);
+    }
+    if (params.get('shot') !== 'mid') frames(80);
+    const after = Object.values(O.getCol()).reduce((a, b) => a + b, 0);
+    console.log('GRAB_OK', type, presses, after - before, 'expect', PICKUPS[type].yields.length, it.taken);
+    const saved = Object.values(loadCollection()).reduce((a, b) => a + b, 0);
+    console.log(saved === after ? 'SAVE_OK' : 'SAVE_FAIL', saved, after);
+  } else if (name === 'book') {
+    O.onBook();
   }
   if (params.get('light') === '1') { O.toggleLight(); frames(5); }
   await sleep(50);

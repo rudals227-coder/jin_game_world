@@ -9,6 +9,9 @@ import { createSub, stepSub } from './sub.js';
 import { DARK_DEPTH } from './ambience.js';
 import { buildWorld } from './world.js';
 import { buildSub, updateSubModel } from './models/sub.js';
+import { buildItems } from './models/items.js';
+import { CLAW, createClaw, findTarget, pressClaw, stepClaw, clawExtent } from './claw.js';
+import { KINDS, PICKUPS, loadCollection, saveCollection, addFinds, totalCount, foundKinds } from './collection.js';
 import { disposeBrickCache } from '../jungle/models/brick.js';
 import { createQualityMonitor } from '../jungle/quality.js';
 
@@ -18,6 +21,8 @@ const CAM_HEIGHT = 3;
 const DRAG_PX = 8;
 const TAP_MS = 300;
 const ORBIT_RETURN_DELAY = 2;
+const ZONE_NAMES = { shallow: '얕은 산호초', mid: '중간 비탈', deep: '깊은 협곡' };
+const KIND = Object.fromEntries(KINDS.map((k) => [k.id, k]));
 
 export function mount(container) {
   // ---------- DOM ----------
@@ -29,7 +34,13 @@ export function mount(container) {
   lightBtn.textContent = '💡';
   lightBtn.setAttribute('aria-label', '라이트');
   lightBtn.setAttribute('aria-pressed', 'false');
-  topbar.append(button('← 허브', () => (location.hash = '#/')), lightBtn, spacer(), createMuteButton());
+  const bookBtn = el('button', 'ocean-book-btn');
+  bookBtn.setAttribute('aria-label', '수집 도감');
+  const book = el('div', 'ocean-panel');
+  book.hidden = true;
+  const toast = el('div', 'ocean-toast');
+  toast.hidden = true;
+  topbar.append(button('← 허브', () => (location.hash = '#/')), lightBtn, spacer(), bookBtn, createMuteButton());
   hint.textContent = '십자로 방향·위아래 · ▲▼ 앞뒤 · 🦀 집게로 보물 캐기 · 💡 라이트';
   screen.append(topbar, stage, hint);
   container.appendChild(screen);
@@ -55,7 +66,7 @@ export function mount(container) {
   const clawBtn = mkBtn('claw', '🦀', '집게', 'ocean-claw');
   padL.append(...moveBtns.slice(0, 4));
   padR.append(clawBtn, moveBtns[4], moveBtns[5]);
-  stage.append(padL, padR);
+  stage.append(padL, padR, book, toast);
 
   // ---------- three ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -76,6 +87,78 @@ export function mount(container) {
   const sub = createSub(sea.spawn);
   const subModel = buildSub();
   scene.add(subModel.group);
+  const items = buildItems(sea.items);
+  scene.add(items.group);
+
+  // ---------- 집게·도감 ----------
+  const claw = createClaw();
+  let carried = null; // 집게에 들린 물건
+  let col = loadCollection();
+  const timers = new Set();
+  const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); };
+  const renderBookBtn = () => { bookBtn.textContent = '📖 ' + totalCount(col); };
+  function renderBook() {
+    book.innerHTML = '';
+    const h = el('h3');
+    h.textContent = '수집 도감 — 찾은 종류 ' + foundKinds(col) + ' / ' + KINDS.length;
+    book.appendChild(h);
+    for (const zone of ['shallow', 'mid', 'deep']) {
+      const t = el('div', 'ocean-book-zone');
+      t.textContent = ZONE_NAMES[zone];
+      const grid = el('div', 'ocean-book-grid');
+      for (const k of KINDS.filter((q) => q.zone === zone)) {
+        const n = col[k.id];
+        const cell = el('div', 'ocean-book-cell' + (n ? '' : ' unknown'));
+        const e = el('div', 'e');
+        e.textContent = k.emoji;
+        const name = el('div', 'n');
+        name.textContent = n ? k.name + ' ×' + n : '?';
+        cell.append(e, name);
+        grid.appendChild(cell);
+      }
+      book.append(t, grid);
+    }
+    book.appendChild(button('닫기', () => (book.hidden = true)));
+  }
+  renderBookBtn();
+  const onBook = () => { renderBook(); book.hidden = !book.hidden; };
+  bookBtn.addEventListener('click', onBook);
+  const showToast = (text) => {
+    toast.textContent = text;
+    toast.hidden = false;
+    later(() => (toast.hidden = true), 2000);
+  };
+  const tmpW = new THREE.Vector3();
+  // 집은 물건의 이모지가 집게 위치에서 도감 버튼으로 날아감
+  function flyEmojis(kindIds) {
+    subModel.claw.hold.getWorldPosition(tmpW).project(camera);
+    const r = canvas.getBoundingClientRect(), b = bookBtn.getBoundingClientRect();
+    const sx = r.left + (tmpW.x * 0.5 + 0.5) * r.width, sy = r.top + (-tmpW.y * 0.5 + 0.5) * r.height;
+    kindIds.forEach((id, i) => {
+      const f = el('div', 'ocean-fly');
+      f.textContent = KIND[id].emoji;
+      f.style.left = sx - 17 + (i - (kindIds.length - 1) / 2) * 26 + 'px';
+      f.style.top = sy - 17 + 'px';
+      document.body.appendChild(f);
+      later(() => {
+        const fr = f.getBoundingClientRect();
+        f.style.transform = 'translate(' + (b.left + b.width / 2 - fr.left - 17) + 'px,' + (b.top + b.height / 2 - fr.top - 17) + 'px) scale(0.5)';
+        f.style.opacity = '0.3';
+      }, 250 + i * 90);
+      later(() => f.remove(), 950 + i * 90);
+    });
+  }
+  function collect(it) {
+    items.remove(it);
+    const yields = PICKUPS[it.type].yields;
+    const r = addFinds(col, yields);
+    col = r.col;
+    saveCollection(col);
+    flyEmojis(yields);
+    later(renderBookBtn, 900);
+    if (!book.hidden) renderBook();
+    if (r.newKinds.length) showToast('새로 발견! ' + r.newKinds.map((id) => KIND[id].emoji + ' ' + KIND[id].name).join(', '));
+  }
   const quality = createQualityMonitor();
 
   // ---------- 입력 상태 ----------
@@ -130,7 +213,10 @@ export function mount(container) {
   const onLightDown = (e) => { e.preventDefault(); toggleLight(); };
   lightBtn.addEventListener('pointerdown', onLightDown);
 
-  const doClaw = () => { unlock(); }; // Task 10에서 집게 연결
+  const doClaw = () => {
+    unlock();
+    pressClaw(claw, sub, sea.items);
+  };
   const onClawDown = (e) => {
     e.preventDefault();
     clawBtn.classList.add('on');
@@ -200,6 +286,7 @@ export function mount(container) {
   // ---------- 루프 ----------
   let time = 0;
   let camSnap = true;
+  let clawView = 0; // 집게 동작 중엔 카메라가 살짝 위로 올라가 집게가 잘 보이게
   const isDown = (k) => held[k] || keys.has(k);
   const input = { turn: 0, move: 0, lift: 0 };
   function readInput() {
@@ -210,13 +297,30 @@ export function mount(container) {
     return input;
   }
   const camTarget = new THREE.Vector3();
+  const tmpAim = new THREE.Vector3();
 
   const update = (rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     time += dt;
 
     stepSub(sub, readInput(), sea, dt);
-    updateSubModel(subModel, sub, time, { extent: 0, jaw: 0, light: state.light, aim: null });
+
+    // 집게
+    const ev = stepClaw(claw, dt);
+    if (ev.tugged) items.wiggle(ev.tugged);
+    if (ev.grabbed) {
+      carried = ev.grabbed;
+      const m = items.modelOf(carried);
+      if (m) subModel.claw.hold.attach(m);
+      if (carried.type === 'chest' && m?.userData.lid) m.userData.lid.rotation.x = -1.1; // 뚜껑 열림
+    }
+    if (carried) items.modelOf(carried)?.position.multiplyScalar(Math.max(0, 1 - dt * 10));
+    if (ev.done && carried) { collect(carried); carried = null; }
+    const target = claw.phase === 'idle' ? findTarget(sub, sea.items) : claw.target ? { item: claw.target, hint: false } : null;
+    const jaw = claw.phase === 'grab' ? claw.t / CLAW.tGrab : claw.phase === 'retract' ? (claw.mode === 'take' || carried ? 1 : Math.max(0, 1 - claw.t / 0.25)) : 0;
+    if (claw.target) tmpAim.set(claw.target.x, claw.target.y + 0.25, claw.target.z);
+    updateSubModel(subModel, sub, time, { extent: clawExtent(claw), jaw, light: state.light, aim: claw.target ? tmpAim : null });
+    items.update(time, dt, target, camera.position);
 
     // 라이트 힌트: 깊은 곳에서 아직 라이트를 한 번도 안 켰으면 💡 깜빡
     lightBtn.classList.toggle('ocean-blink', !state.lightUsed && SURFACE_Y - sub.y >= DARK_DEPTH);
@@ -228,17 +332,20 @@ export function mount(container) {
       cam.orbitYaw = lerpAngle(cam.orbitYaw, 0, Math.min(1, dt * 1.5));
       cam.orbitPitch += (0 - cam.orbitPitch) * Math.min(1, dt * 1.5);
     }
+    clawView += ((claw.phase === 'idle' ? 0 : 1) - clawView) * Math.min(1, dt * 3);
     const vy = cam.yaw + cam.orbitYaw;
     const flat = Math.cos(cam.orbitPitch * 0.7);
-    const cx = sub.x - Math.sin(vy) * CAM_DIST * flat, cz = sub.z - Math.cos(vy) * CAM_DIST * flat;
-    let cy = sub.y + CAM_HEIGHT + cam.orbitPitch * 6;
-    cy = Math.max(floorAt(sea, cx, cz) + 1.5, cy);
-    // 잠수함과 카메라 사이를 언덕이 가리면 카메라를 올림
-    for (const t of [0.25, 0.5, 0.75]) {
-      const f = floorAt(sea, sub.x + (cx - sub.x) * t, sub.z + (cz - sub.z) * t) + 1;
-      if (sub.y + (cy - sub.y) * t < f) cy = sub.y + (f - sub.y) / t;
+    let cx = sub.x - Math.sin(vy) * CAM_DIST * flat, cz = sub.z - Math.cos(vy) * CAM_DIST * flat;
+    let cy = sub.y + CAM_HEIGHT + cam.orbitPitch * 6 + clawView * 2.5;
+    // 잠수함과 카메라 사이를 언덕이 가리면 가린 곳 앞까지 카메라를 당김
+    for (const t of [0.2, 0.4, 0.6, 0.8, 1]) {
+      const px = sub.x + (cx - sub.x) * t, pz = sub.z + (cz - sub.z) * t;
+      if (sub.y + 0.6 + (cy - sub.y - 0.6) * t >= floorAt(sea, px, pz) + 0.8) continue;
+      const k = Math.max(0.3, t - 0.2);
+      cx = sub.x + (cx - sub.x) * k; cz = sub.z + (cz - sub.z) * k; cy = sub.y + (cy - sub.y) * k + 1;
+      break;
     }
-    cy = Math.min(SURFACE_Y - 0.3, cy);
+    cy = Math.min(SURFACE_Y - 0.3, Math.max(floorAt(sea, cx, cz) + 1.2, cy));
     camTarget.set(cx, cy, cz);
     if (camSnap) { camera.position.copy(camTarget); camSnap = false; }
     else camera.position.lerp(camTarget, Math.min(1, dt * 5));
@@ -258,7 +365,7 @@ export function mount(container) {
   loop.start();
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
+  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, getCol: () => col, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
 
   return function unmount() {
     loop.stop();
@@ -275,6 +382,10 @@ export function mount(container) {
       b.removeEventListener('contextmenu', noMenu);
     }
     lightBtn.removeEventListener('pointerdown', onLightDown);
+    bookBtn.removeEventListener('click', onBook);
+    for (const id of timers) clearTimeout(id);
+    for (const f of document.querySelectorAll('.ocean-fly')) f.remove();
+    items.dispose();
     clawBtn.removeEventListener('pointerdown', onClawDown);
     clawBtn.removeEventListener('contextmenu', noMenu);
     canvas.removeEventListener('pointerdown', onCanvasDown);
