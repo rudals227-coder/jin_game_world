@@ -212,7 +212,7 @@ function buildRays() {
     group,
     update(cam, strength, time) {
       group.visible = strength > 0.02;
-      mat.opacity = 0.09 * strength;
+      mat.opacity = 0.035 * strength;
       for (const m of list) {
         const u = m.userData;
         m.position.set(Math.round(cam.x / 60) * 60 + u.ox, SURFACE_Y, Math.round(cam.z / 60) * 60 + u.oz);

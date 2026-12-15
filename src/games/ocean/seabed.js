@@ -135,17 +135,17 @@ export function generateSeabed(seed) {
     sea.rocks.push(rock);
     sea.solids.push(rock);
   }
-  // 바위 아치(동굴 입구 느낌): 반원 위 구 7개
+  // 바위 아치(동굴 입구 느낌): 반원 위 구 13개(겹쳐서 이어진 돌다리처럼)
   for (let n = 0; n < 10; n++) {
     const p = pick(() => ringPoint(100, 176), (q) => secretDist(q.x, q.z) > 45 && !nearSpawn(q, 30));
     if (!p) continue;
     const yaw = rng() * Math.PI * 2, span = 12, height = 9;
     const ux = Math.cos(yaw), uz = -Math.sin(yaw);
     const spheres = [];
-    for (let i = 0; i <= 6; i++) {
-      const phi = (Math.PI * i) / 6;
+    for (let i = 0; i <= 12; i++) {
+      const phi = (Math.PI * i) / 12;
       const px = p.x + ux * Math.cos(phi) * (span / 2), pz = p.z + uz * Math.cos(phi) * (span / 2);
-      spheres.push({ x: px, y: fAt(px, pz) + Math.sin(phi) * height, z: pz, r: 2.2 });
+      spheres.push({ x: px, y: fAt(px, pz) + Math.sin(phi) * height, z: pz, r: 2.6 });
     }
     sea.arches.push({ x: p.x, z: p.z, yaw, span, height, spheres });
     sea.solids.push(...spheres);
@@ -156,7 +156,7 @@ export function generateSeabed(seed) {
   for (let n = 0; n < 400; n++) {
     const p = pick(() => ringPoint(0, 85), (q) => !nearSpawn(q, 6) && zoneAt(sea, q.x, q.z) === ZONE.SHALLOW, 50);
     if (!p) continue;
-    sea.corals.push({ x: p.x, y: fAt(p.x, p.z), z: p.z, kind: Math.floor(rng() * 5), scale: 0.6 + rng() * 1.2, hue: HUES[Math.floor(rng() * HUES.length)] });
+    sea.corals.push({ x: p.x, y: fAt(p.x, p.z), z: p.z, kind: Math.floor(rng() * 5), scale: 0.9 + rng() * 2.1, hue: HUES[Math.floor(rng() * HUES.length)] });
   }
   for (let n = 0; n < 200; n++) {
     const p = pick(() => ringPoint(30, 130), (q) => !nearSpawn(q, 6) && zoneAt(sea, q.x, q.z) !== ZONE.DEEP, 50);

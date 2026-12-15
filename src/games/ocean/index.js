@@ -4,11 +4,20 @@
 import * as THREE from 'three';
 import { createLoop } from '../../engine/loop.js';
 import { createMuteButton, resumeAudio } from '../../engine/audio.js';
-import { generateSeabed } from './seabed.js';
+import { generateSeabed, floorAt, SURFACE_Y } from './seabed.js';
+import { createSub, stepSub } from './sub.js';
+import { DARK_DEPTH } from './ambience.js';
 import { buildWorld } from './world.js';
+import { buildSub, updateSubModel } from './models/sub.js';
+import { disposeBrickCache } from '../jungle/models/brick.js';
 import { createQualityMonitor } from '../jungle/quality.js';
 
 const PIXEL_STEPS = [2, 1.5, 1.25, 1];
+const CAM_DIST = 8;
+const CAM_HEIGHT = 3;
+const DRAG_PX = 8;
+const TAP_MS = 300;
+const ORBIT_RETURN_DELAY = 2;
 
 export function mount(container) {
   // ---------- DOM ----------
@@ -16,10 +25,37 @@ export function mount(container) {
   const topbar = el('div', 'game-topbar');
   const stage = el('div', 'game-stage');
   const hint = el('div', 'game-hint');
-  topbar.append(button('← 허브', () => (location.hash = '#/')), spacer(), createMuteButton());
+  const lightBtn = el('button', 'ocean-light');
+  lightBtn.textContent = '💡';
+  lightBtn.setAttribute('aria-label', '라이트');
+  lightBtn.setAttribute('aria-pressed', 'false');
+  topbar.append(button('← 허브', () => (location.hash = '#/')), lightBtn, spacer(), createMuteButton());
   hint.textContent = '십자로 방향·위아래 · ▲▼ 앞뒤 · 🦀 집게로 보물 캐기 · 💡 라이트';
   screen.append(topbar, stage, hint);
   container.appendChild(screen);
+
+  // 조종 버튼: 왼쪽 십자(돌기·위아래), 오른쪽 🦀 집게 / ▲ 앞 / ▼ 뒤
+  const padL = el('div', 'ocean-pad ocean-pad-left');
+  const padR = el('div', 'ocean-pad ocean-pad-right');
+  const mkBtn = (key, label, aria, cls = '') => {
+    const b = el('button', 'ocean-btn ' + cls);
+    b.textContent = label;
+    b.dataset.k = key;
+    b.setAttribute('aria-label', aria);
+    return b;
+  };
+  const moveBtns = [
+    mkBtn('up', '⤒', '올라가기'),
+    mkBtn('left', '◀', '왼쪽으로 돌기'),
+    mkBtn('right', '▶', '오른쪽으로 돌기'),
+    mkBtn('down', '⤓', '내려가기'),
+    mkBtn('fwd', '▲', '앞으로', 'ocean-fwd'),
+    mkBtn('back', '▼', '뒤로', 'ocean-back'),
+  ];
+  const clawBtn = mkBtn('claw', '🦀', '집게', 'ocean-claw');
+  padL.append(...moveBtns.slice(0, 4));
+  padR.append(clawBtn, moveBtns[4], moveBtns[5]);
+  stage.append(padL, padR);
 
   // ---------- three ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -36,9 +72,119 @@ export function mount(container) {
   const world = buildWorld(sea, renderer);
   const scene = world.scene;
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
+
+  const sub = createSub(sea.spawn);
+  const subModel = buildSub();
+  scene.add(subModel.group);
   const quality = createQualityMonitor();
+
+  // ---------- 입력 상태 ----------
+  const debug = { drive: null, camFix: null }; // 개발용(헤드리스 스크립트가 입력·고정 카메라 주입)
+  const held = { up: false, down: false, left: false, right: false, fwd: false, back: false };
+  const keys = new Set();
+  const state = { light: false, lightUsed: false };
+  const cam = { yaw: sub.yaw, orbitYaw: 0, orbitPitch: 0, sinceDrag: 99 };
+  const pointers = new Map();
   const unlock = () => resumeAudio();
-  canvas.addEventListener('pointerdown', unlock);
+
+  const btnOn = (e) => {
+    e.preventDefault();
+    unlock();
+    const b = e.currentTarget;
+    held[b.dataset.k] = true;
+    b.classList.add('on');
+    try { b.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
+  };
+  const btnOff = (e) => {
+    const b = e.currentTarget;
+    held[b.dataset.k] = false;
+    b.classList.remove('on');
+  };
+  const noMenu = (e) => e.preventDefault();
+  for (const b of moveBtns) {
+    b.addEventListener('pointerdown', btnOn);
+    b.addEventListener('pointerup', btnOff);
+    b.addEventListener('pointercancel', btnOff);
+    b.addEventListener('lostpointercapture', btnOff);
+    b.addEventListener('contextmenu', noMenu);
+  }
+  // 창을 벗어나거나 앱이 가려지면 눌림 상태 초기화(잠수함이 혼자 계속 움직이지 않게)
+  const releaseAll = () => {
+    for (const k in held) held[k] = false;
+    keys.clear();
+    for (const b of moveBtns) b.classList.remove('on');
+  };
+  window.addEventListener('blur', releaseAll);
+  const onVisibility = () => {
+    if (document.hidden) releaseAll();
+    else quality.reset();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+
+  const toggleLight = () => {
+    unlock();
+    state.light = !state.light;
+    if (state.light) state.lightUsed = true;
+    lightBtn.setAttribute('aria-pressed', String(state.light));
+  };
+  const onLightDown = (e) => { e.preventDefault(); toggleLight(); };
+  lightBtn.addEventListener('pointerdown', onLightDown);
+
+  const doClaw = () => { unlock(); }; // Task 10에서 집게 연결
+  const onClawDown = (e) => {
+    e.preventDefault();
+    clawBtn.classList.add('on');
+    setTimeout(() => clawBtn.classList.remove('on'), 150);
+    doClaw();
+  };
+  clawBtn.addEventListener('pointerdown', onClawDown);
+  clawBtn.addEventListener('contextmenu', noMenu);
+
+  // 캔버스: 드래그 = 카메라 둘러보기, 짧은 탭 = 생물 터치(Task 12)
+  const onCanvasDown = (e) => {
+    unlock();
+    pointers.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), drag: false });
+    canvas.setPointerCapture?.(e.pointerId);
+  };
+  const onCanvasMove = (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (!p.drag && Math.hypot(p.x - p.x0, p.y - p.y0) > DRAG_PX) p.drag = true;
+    if (p.drag) {
+      cam.orbitYaw -= dx * 0.006;
+      cam.orbitPitch = Math.max(-0.5, Math.min(0.9, cam.orbitPitch + dy * 0.004));
+      cam.sinceDrag = 0;
+    }
+  };
+  const onCanvasUp = (e) => {
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (!p || e.type === 'pointercancel') return;
+    if (!p.drag && performance.now() - p.t0 < TAP_MS) tapAt(e.clientX, e.clientY);
+  };
+  canvas.addEventListener('pointerdown', onCanvasDown);
+  canvas.addEventListener('pointermove', onCanvasMove);
+  canvas.addEventListener('pointerup', onCanvasUp);
+  canvas.addEventListener('pointercancel', onCanvasUp);
+  function tapAt() { /* Task 12에서 생물 터치 연결 */ }
+
+  // 키보드(PC)
+  const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'fwd', ArrowDown: 'back', KeyW: 'up', PageUp: 'up', KeyS: 'down', PageDown: 'down' };
+  const onKeyDown = (e) => {
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) doClaw(); return; }
+    if (e.code === 'KeyL') { if (!e.repeat) toggleLight(); return; }
+    const k = KEYMAP[e.code];
+    if (!k) return;
+    e.preventDefault();
+    unlock();
+    keys.add(k);
+  };
+  const onKeyUp = (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); };
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
 
   // ---------- 크기 ----------
   const resize = () => {
@@ -53,15 +199,55 @@ export function mount(container) {
 
   // ---------- 루프 ----------
   let time = 0;
-  const debug = { camAt: null }; // 개발용(헤드리스 스크립트)
+  let camSnap = true;
+  const isDown = (k) => held[k] || keys.has(k);
+  const input = { turn: 0, move: 0, lift: 0 };
+  function readInput() {
+    if (debug.drive) return debug.drive;
+    input.turn = (isDown('left') ? 1 : 0) - (isDown('right') ? 1 : 0);
+    input.move = (isDown('fwd') ? 1 : 0) - (isDown('back') ? 1 : 0);
+    input.lift = (isDown('up') ? 1 : 0) - (isDown('down') ? 1 : 0);
+    return input;
+  }
+  const camTarget = new THREE.Vector3();
+
   const update = (rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     time += dt;
-    const s = debug.camAt ?? sea.spawn;
-    camera.position.set(s.x + Math.sin(time * 0.1) * 10, s.y + 2, s.z + Math.cos(time * 0.1) * 10);
-    camera.lookAt(s.x, s.y, s.z);
-    world.update(camera.position, dt, false);
+
+    stepSub(sub, readInput(), sea, dt);
+    updateSubModel(subModel, sub, time, { extent: 0, jaw: 0, light: state.light, aim: null });
+
+    // 라이트 힌트: 깊은 곳에서 아직 라이트를 한 번도 안 켰으면 💡 깜빡
+    lightBtn.classList.toggle('ocean-blink', !state.lightUsed && SURFACE_Y - sub.y >= DARK_DEPTH);
+
+    // 카메라
+    cam.sinceDrag += dt;
+    cam.yaw = lerpAngle(cam.yaw, sub.yaw, Math.min(1, dt * 3));
+    if (cam.sinceDrag > ORBIT_RETURN_DELAY && !pointers.size) {
+      cam.orbitYaw = lerpAngle(cam.orbitYaw, 0, Math.min(1, dt * 1.5));
+      cam.orbitPitch += (0 - cam.orbitPitch) * Math.min(1, dt * 1.5);
+    }
+    const vy = cam.yaw + cam.orbitYaw;
+    const flat = Math.cos(cam.orbitPitch * 0.7);
+    const cx = sub.x - Math.sin(vy) * CAM_DIST * flat, cz = sub.z - Math.cos(vy) * CAM_DIST * flat;
+    let cy = sub.y + CAM_HEIGHT + cam.orbitPitch * 6;
+    cy = Math.max(floorAt(sea, cx, cz) + 1.5, cy);
+    // 잠수함과 카메라 사이를 언덕이 가리면 카메라를 올림
+    for (const t of [0.25, 0.5, 0.75]) {
+      const f = floorAt(sea, sub.x + (cx - sub.x) * t, sub.z + (cz - sub.z) * t) + 1;
+      if (sub.y + (cy - sub.y) * t < f) cy = sub.y + (f - sub.y) / t;
+    }
+    cy = Math.min(SURFACE_Y - 0.3, cy);
+    camTarget.set(cx, cy, cz);
+    if (camSnap) { camera.position.copy(camTarget); camSnap = false; }
+    else camera.position.lerp(camTarget, Math.min(1, dt * 5));
+    camera.lookAt(sub.x + Math.sin(sub.yaw) * 2, sub.y + 0.6, sub.z + Math.cos(sub.yaw) * 2);
+    if (debug.camFix) { camera.position.copy(debug.camFix); camera.lookAt(sub.x, sub.y, sub.z); }
+
+    world.update(camera.position, dt, state.light);
     renderer.render(scene, camera);
+
     if (quality.sample(rawDt) && pixelStep < PIXEL_STEPS.length - 1) {
       pixelStep++;
       renderer.setPixelRatio(PIXEL_STEPS[pixelStep]);
@@ -72,14 +258,32 @@ export function mount(container) {
   loop.start();
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__ocean = { sea, camera, world, debug, frame: update };
+  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
 
   return function unmount() {
     loop.stop();
+    document.removeEventListener('visibilitychange', onVisibility);
     ro.disconnect();
-    canvas.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', releaseAll);
+    for (const b of moveBtns) {
+      b.removeEventListener('pointerdown', btnOn);
+      b.removeEventListener('pointerup', btnOff);
+      b.removeEventListener('pointercancel', btnOff);
+      b.removeEventListener('lostpointercapture', btnOff);
+      b.removeEventListener('contextmenu', noMenu);
+    }
+    lightBtn.removeEventListener('pointerdown', onLightDown);
+    clawBtn.removeEventListener('pointerdown', onClawDown);
+    clawBtn.removeEventListener('contextmenu', noMenu);
+    canvas.removeEventListener('pointerdown', onCanvasDown);
+    canvas.removeEventListener('pointermove', onCanvasMove);
+    canvas.removeEventListener('pointerup', onCanvasUp);
+    canvas.removeEventListener('pointercancel', onCanvasUp);
     disposeScene(scene);
     world.dispose();
+    disposeBrickCache();
     renderer.dispose();
     renderer.forceContextLoss();
     if (window.__ocean) delete window.__ocean;
@@ -97,6 +301,13 @@ function disposeScene(root) {
       m.dispose();
     }
   });
+}
+
+function lerpAngle(a, b, k) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * k;
 }
 
 function el(tag, cls) {
