@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ocean dev harness</title>
+<link rel="stylesheet" href="../src/styles.css" />
+<style>html,body,#app{height:100%;margin:0}</style>
+</head>
+<body>
+<!-- 개발용: 덧셈 관문/허브 없이 해저 탐험만 바로 mount. 빌드 대상 아님. -->
+<div id="app"></div>
+<script type="module">
+  const params = new URLSearchParams(location.search);
+  const app = document.getElementById('app');
+  const { mount } = await import('../src/games/ocean/index.js');
+  // ?remount=N : 마운트/언마운트 N회 반복(WebGL 컨텍스트·리스너 누수 검사)
+  const n = Number(params.get('remount') || 0);
+  for (let i = 0; i < n; i++) { const u = mount(app); window.__ocean.frame(1 / 60); u(); }
+  if (n) console.log('REMOUNT_OK', n, 'children', app.children.length, 'hook', typeof window.__ocean);
+  window.__unmount = mount(app);
+  if (params.get('script')) (await import('./oceanScripts.js')).run(params);
+</script>
+</body>
+</html>

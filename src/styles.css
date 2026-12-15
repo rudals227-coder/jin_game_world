@@ -1043,3 +1043,169 @@ button.toggle.active {
   margin: 8px 0 12px;
   padding-left: 18px;
 }
+
+/* ---------- ocean 조작: 좌하단 십자(돌기·위아래) + 우하단 🦀 집게 / ▲ 앞 / ▼ 뒤 ---------- */
+.ocean-pad {
+  position: absolute;
+  bottom: calc(20px + var(--safe-bottom));
+  z-index: 2;
+}
+.ocean-pad-left {
+  left: calc(18px + var(--safe-left));
+  display: grid;
+  grid-template-columns: repeat(3, 80px);
+  grid-template-rows: repeat(3, 80px);
+  gap: 4px;
+}
+.ocean-pad-left [data-k='up'] { grid-area: 1 / 2; }
+.ocean-pad-left [data-k='left'] { grid-area: 2 / 1; }
+.ocean-pad-left [data-k='right'] { grid-area: 2 / 3; }
+.ocean-pad-left [data-k='down'] { grid-area: 3 / 2; }
+.ocean-pad-right {
+  right: calc(18px + var(--safe-right));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.ocean-btn {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: rgba(8, 30, 52, 0.55);
+  border: 3px solid rgba(255, 255, 255, 0.55);
+  color: #fff;
+  font-size: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ocean-btn.on {
+  background: #f5c518;
+  color: #222;
+  border-color: #fff;
+}
+.ocean-fwd {
+  width: 96px;
+  height: 96px;
+  background: rgba(31, 162, 201, 0.85);
+}
+.ocean-back {
+  width: 68px;
+  height: 68px;
+  font-size: 24px;
+}
+.ocean-claw {
+  width: 104px;
+  height: 104px;
+  font-size: 50px;
+  background: #f2cd37;
+  border: 4px solid #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.ocean-claw.on {
+  transform: scale(0.92);
+  background: #ffe27a;
+}
+.ocean-light[aria-pressed='true'] {
+  background: #f5c518;
+  color: #222;
+}
+.ocean-blink {
+  animation: ocean-blink 0.8s ease-in-out infinite alternate;
+}
+@keyframes ocean-blink {
+  from { box-shadow: 0 0 0 0 rgba(255, 220, 80, 0.9); }
+  to { box-shadow: 0 0 0 8px rgba(255, 220, 80, 0); background: #ffe27a; color: #222; }
+}
+/* 작은 화면(휴대폰): 버튼을 줄임 */
+@media (max-width: 480px), (max-height: 500px) {
+  .ocean-pad { bottom: calc(12px + var(--safe-bottom)); }
+  .ocean-pad-left {
+    left: calc(10px + var(--safe-left));
+    grid-template-columns: repeat(3, 60px);
+    grid-template-rows: repeat(3, 60px);
+  }
+  .ocean-pad-right { right: calc(10px + var(--safe-right)); gap: 6px; }
+  .ocean-btn { width: 60px; height: 60px; font-size: 24px; }
+  .ocean-fwd { width: 70px; height: 70px; }
+  .ocean-back { width: 52px; height: 52px; font-size: 20px; }
+  .ocean-claw { width: 76px; height: 76px; font-size: 36px; }
+}
+/* 도감 패널·출처 패널 */
+.ocean-panel {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(8, 24, 44, 0.94);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+  z-index: 4;
+}
+.ocean-panel[hidden] { display: none; }
+.ocean-panel h3 { margin: 0 0 8px; font-size: 18px; }
+.ocean-panel ul { margin: 8px 0 12px; padding-left: 18px; }
+.ocean-book-zone { margin: 10px 0 4px; font-weight: 700; color: #9fe3ff; }
+.ocean-book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.ocean-book-cell {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 8px 4px;
+  text-align: center;
+}
+.ocean-book-cell .e { font-size: 34px; line-height: 1.2; }
+.ocean-book-cell.unknown .e { filter: grayscale(1) brightness(0.3); }
+.ocean-book-cell .n { font-size: 12px; }
+.ocean-toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255, 226, 122, 0.95);
+  color: #222;
+  font-weight: 800;
+  font-size: 18px;
+  z-index: 3;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.ocean-toast[hidden] { display: none; }
+.ocean-fly {
+  position: fixed;
+  font-size: 34px;
+  z-index: 5;
+  pointer-events: none;
+  transition: transform 0.6s cubic-bezier(0.5, 0, 0.7, 1), opacity 0.6s;
+}
+.ocean-bubbles {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+  background: radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.9) 0 6%, transparent 7%),
+    radial-gradient(circle at 70% 60%, rgba(255, 255, 255, 0.85) 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 25%, rgba(255, 255, 255, 0.8) 0 5%, transparent 6%),
+    radial-gradient(circle at 20% 75%, rgba(255, 255, 255, 0.8) 0 8%, transparent 9%),
+    radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.8) 0 7%, transparent 8%),
+    rgba(190, 236, 255, 0.92);
+}
+.ocean-bubbles.on { opacity: 1; }
