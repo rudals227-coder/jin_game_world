@@ -104,7 +104,7 @@ export function generateSeabed(seed) {
     for (let i = 0; i < GRID; i++) heights[idx(i, j)] = baseHeight(-HALF + i * CELL, -HALF + j * CELL);
   }
 
-  const sea = { seed, heights, secret, spawn: null, solids: [], rocks: [], arches: [], corals: [], kelp: [], items: [], vortices: [] };
+  const sea = { seed, heights, secret, spawn: null, solids: [], rocks: [], arches: [], bommies: [], corals: [], kelp: [], items: [], vortices: [] };
   const fAt = (x, z) => floorAt(sea, x, z);
   const secretDist = (x, z) => Math.hypot(x - secret.x, z - secret.z);
   const ringPoint = (r0, r1, cx = 0, cz = 0) => {
@@ -127,7 +127,7 @@ export function generateSeabed(seed) {
   const nearSpawn = (p, d) => Math.hypot(p.x - sea.spawn.x, p.z - sea.spawn.z) < d;
 
   // 바위
-  for (let n = 0; n < 40; n++) {
+  for (let n = 0; n < 70; n++) {
     const p = pick(() => ringPoint(40, 180), (q) => !nearSpawn(q, 15) && Math.abs(secretDist(q.x, q.z) - 26) > 10 && secretDist(q.x, q.z) > SECRET_R - 4);
     if (!p) continue;
     const r = 1.5 + rng() * 2;
@@ -136,7 +136,7 @@ export function generateSeabed(seed) {
     sea.solids.push(rock);
   }
   // 바위 아치(동굴 입구 느낌): 반원 위 구 13개(겹쳐서 이어진 돌다리처럼)
-  for (let n = 0; n < 10; n++) {
+  for (let n = 0; n < 16; n++) {
     const p = pick(() => ringPoint(100, 176), (q) => secretDist(q.x, q.z) > 45 && !nearSpawn(q, 30));
     if (!p) continue;
     const yaw = rng() * Math.PI * 2, span = 12, height = 9;
@@ -151,14 +151,60 @@ export function generateSeabed(seed) {
     sea.solids.push(...spheres);
   }
 
-  // 산호(얕은 구역)·해초(얕음·중간) — 시각용
-  const HUES = [0.0, 0.05, 0.1, 0.13, 0.55, 0.8, 0.9, 0.95];
-  for (let n = 0; n < 400; n++) {
-    const p = pick(() => ringPoint(0, 85), (q) => !nearSpawn(q, 6) && zoneAt(sea, q.x, q.z) === ZONE.SHALLOW, 50);
+  // 산호 언덕(얕은 구역): 바위 구 3~4개를 뭉친 덩어리, 위에 산호가 덮임. 꼭대기는 수면 아래 여유를 둠.
+  for (let n = 0; n < 12; n++) {
+    const p = pick(() => ringPoint(15, 80), (q) => {
+      q.y = fAt(q.x, q.z);
+      return !nearSpawn(q, 22) && q.y < -7 && zoneAt(sea, q.x, q.z) === ZONE.SHALLOW && clear(q, 8);
+    });
     if (!p) continue;
-    sea.corals.push({ x: p.x, y: fAt(p.x, p.z), z: p.z, kind: Math.floor(rng() * 5), scale: 0.9 + rng() * 2.1, hue: HUES[Math.floor(rng() * HUES.length)] });
+    const base = { x: p.x, y: p.y - 0.5, z: p.z, r: 2.6 + rng() * 1.2 };
+    const spheres = [base];
+    const sides = 1 + Math.floor(rng() * 2);
+    for (let i = 0; i < sides; i++) {
+      const a = rng() * Math.PI * 2, d = base.r * 0.9;
+      const sx = p.x + Math.sin(a) * d, sz = p.z + Math.cos(a) * d;
+      spheres.push({ x: sx, y: fAt(sx, sz) - 0.2, z: sz, r: 1.8 + rng() * 0.6 });
+    }
+    spheres.push({ x: p.x + (rng() - 0.5), y: base.y + base.r * 0.8, z: p.z + (rng() - 0.5), r: 1.5 + rng() * 0.5 });
+    sea.bommies.push({ x: p.x, z: p.z, spheres });
+    sea.solids.push(...spheres);
   }
-  for (let n = 0; n < 200; n++) {
+
+  // 산호(얕은 구역)·해초(얕음·중간) — 시각용
+  // kind: 0 뇌 1 가지 2 관 3 부채 4 탁자 5 말미잘 6 사슴뿔 7 통 해면
+  const HUES = [0.0, 0.03, 0.08, 0.14, 0.48, 0.55, 0.75, 0.83, 0.92];
+  const KIND_COUNT = 8;
+  const addCoral = (x, y, z, scale) => {
+    sea.corals.push({ x, y, z, kind: Math.floor(rng() * KIND_COUNT), scale, hue: HUES[Math.floor(rng() * HUES.length)] });
+  };
+  const reefOk = (q) => !nearSpawn(q, 6) && zoneAt(sea, q.x, q.z) === ZONE.SHALLOW;
+  // 언덕 위: 구 윗면에 촘촘히
+  for (const b of sea.bommies) {
+    for (const s of b.spheres) {
+      const count = Math.round(s.r * 9);
+      for (let i = 0; i < count; i++) {
+        const th = rng() * 1.1, a = rng() * Math.PI * 2;
+        const x = s.x + Math.sin(th) * Math.cos(a) * s.r, z = s.z + Math.sin(th) * Math.sin(a) * s.r;
+        addCoral(x, s.y + Math.cos(th) * s.r - 0.15, z, 0.6 + rng() * 1.0);
+      }
+    }
+  }
+  // 산호 군락: 몇 곳에 뭉쳐서
+  for (let n = 0; n < 28; n++) {
+    const c = pick(() => ringPoint(5, 82), reefOk, 50);
+    if (!c) continue;
+    for (let i = 0; i < 18; i++) {
+      const p = pick(() => ringPoint(0, 7, c.x, c.z), reefOk, 10);
+      if (p) addCoral(p.x, fAt(p.x, p.z), p.z, 0.8 + rng() * 2);
+    }
+  }
+  // 흩어진 산호
+  for (let n = 0; n < 250; n++) {
+    const p = pick(() => ringPoint(0, 85), reefOk, 50);
+    if (p) addCoral(p.x, fAt(p.x, p.z), p.z, 0.9 + rng() * 2.1);
+  }
+  for (let n = 0; n < 300; n++) {
     const p = pick(() => ringPoint(30, 130), (q) => !nearSpawn(q, 6) && zoneAt(sea, q.x, q.z) !== ZONE.DEEP, 50);
     if (!p) continue;
     sea.kelp.push({ x: p.x, y: fAt(p.x, p.z), z: p.z, height: 3 + rng() * 6 });

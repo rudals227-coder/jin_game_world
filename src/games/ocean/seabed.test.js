@@ -99,3 +99,16 @@ test('소용돌이는 스폰에서 끌림 반경(9m)+여유 밖', () => {
     }
   }
 });
+
+test('산호 언덕: 얕은 구역에 여러 개, 스폰과 떨어져 있고 꼭대기는 수면 아래', () => {
+  for (const seed of SEEDS) {
+    const sea = seas.get(seed);
+    assert.ok(sea.bommies.length >= 6, `seed ${seed}: ${sea.bommies.length}`);
+    for (const b of sea.bommies) {
+      assert.equal(zoneAt(sea, b.x, b.z), 'shallow');
+      assert.ok(Math.hypot(b.x - sea.spawn.x, b.z - sea.spawn.z) >= 20);
+      for (const s of b.spheres) assert.ok(s.y + s.r < SURFACE_Y - 1.5, `top ${s.y + s.r}`);
+    }
+    assert.ok(sea.corals.length >= 800, `corals ${sea.corals.length}`);
+  }
+});
