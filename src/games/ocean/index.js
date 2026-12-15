@@ -10,6 +10,8 @@ import { DARK_DEPTH } from './ambience.js';
 import { buildWorld } from './world.js';
 import { buildSub, updateSubModel } from './models/sub.js';
 import { buildItems } from './models/items.js';
+import { buildCreature, animateCreature } from './models/creatures.js';
+import { spawnCreatures, stepCreatures, pokeCreature } from './creatures.js';
 import { CLAW, createClaw, findTarget, pressClaw, stepClaw, clawExtent, resetClaw } from './claw.js';
 import { VORTEX, createVortexState, stepVortex, isSpinning } from './vortex.js';
 import { KINDS, PICKUPS, loadCollection, saveCollection, addFinds, totalCount, foundKinds } from './collection.js';
@@ -91,6 +93,14 @@ export function mount(container) {
   scene.add(subModel.group);
   const items = buildItems(sea.items);
   scene.add(items.group);
+  // 생물: 순수 모델 목록 + 3D 모델(같은 순서)
+  const creatures = spawnCreatures(sea, seed);
+  const creatureModels = creatures.map((c) => {
+    const m = buildCreature(c.species);
+    scene.add(m.group);
+    return m;
+  });
+  const CREATURE_VIEW = 120;
 
   // ---------- 집게·도감 ----------
   const claw = createClaw();
@@ -258,7 +268,28 @@ export function mount(container) {
   canvas.addEventListener('pointermove', onCanvasMove);
   canvas.addEventListener('pointerup', onCanvasUp);
   canvas.addEventListener('pointercancel', onCanvasUp);
-  function tapAt() { /* Task 12에서 생물 터치 연결 */ }
+  // 탭: 화면 좌표에서 광선을 쏘아 가장 가까운 생물을 톡
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const tmpC = new THREE.Vector3();
+  function tapAt(clientX, clientY) {
+    unlock();
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    let best = null, bestT = Infinity;
+    creatures.forEach((c, i) => {
+      const m = creatureModels[i];
+      if (!m.group.visible) return;
+      tmpC.set(c.x, c.y, c.z);
+      const t = tmpC.clone().sub(ray.ray.origin).dot(ray.ray.direction);
+      if (t < 0 || t > 60) return;
+      const hr = m.hitRadius + 0.5 + t * 0.02; // 멀수록 조금 넉넉하게
+      if (ray.ray.distanceSqToPoint(tmpC) < hr * hr && t < bestT) { best = c; bestT = t; }
+    });
+    if (!best) return null;
+    return pokeCreature(best);
+  }
 
   // 키보드(PC)
   const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'fwd', ArrowDown: 'back', KeyW: 'up', PageUp: 'up', KeyS: 'down', PageDown: 'down' };
@@ -338,6 +369,17 @@ export function mount(container) {
     updateSubModel(subModel, sub, time, { extent: clawExtent(claw), jaw, light: state.light, aim: claw.target ? tmpAim : null });
     items.update(time, dt, target, camera.position);
 
+    // 생물
+    stepCreatures(creatures, { sub, sea }, dt);
+    creatures.forEach((c, i) => {
+      const m = creatureModels[i];
+      m.group.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < CREATURE_VIEW;
+      if (!m.group.visible) return;
+      m.group.position.set(c.x, c.y, c.z);
+      m.group.rotation.y = c.yaw;
+      animateCreature(m, c, time);
+    });
+
     // 라이트 힌트: 깊은 곳에서 아직 라이트를 한 번도 안 켰으면 💡 깜빡
     lightBtn.classList.toggle('ocean-blink', !state.lightUsed && SURFACE_Y - sub.y >= DARK_DEPTH);
 
@@ -366,7 +408,7 @@ export function mount(container) {
     if (camSnap) { camera.position.copy(camTarget); camSnap = false; }
     else camera.position.lerp(camTarget, Math.min(1, dt * 5));
     camera.lookAt(sub.x + Math.sin(sub.yaw) * 2, sub.y + 0.6, sub.z + Math.cos(sub.yaw) * 2);
-    if (debug.camFix) { camera.position.copy(debug.camFix); camera.lookAt(sub.x, sub.y, sub.z); }
+    if (debug.camFix) { camera.position.copy(debug.camFix); const L = debug.camFix.look || sub; camera.lookAt(L.x, L.y, L.z); }
 
     world.update(camera.position, dt, state.light);
     renderer.render(scene, camera);
@@ -381,7 +423,7 @@ export function mount(container) {
   loop.start();
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, vortexState, getCol: () => col, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
+  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, vortexState, creatures, creatureModels, tapAt, getCol: () => col, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
 
   return function unmount() {
     loop.stop();

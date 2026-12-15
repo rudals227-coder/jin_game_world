@@ -6,6 +6,8 @@
 //   grab&type=chest&shot=mid       : 그 종류 하나 위로 잠수함을 옮기고 🦀 반복 → GRAB_OK <type> <press수> <도감 증가>, SAVE_OK
 //                                    shot=mid 이면 마지막 누름의 집는 순간에서 멈춤(캡처용)
 //   book                           : 도감 열기
+//   visit&sp=whale                 : 그 종 가장 가까운 개체 뒤쪽으로 잠수함 이동, 생물 고정 → VISIT
+//   tap&sp=octopus                 : visit 후 화면 중앙(생물 위치) 탭 → TAP <sound> <action>, 행동 중간에서 멈춤
 //   vortex                         : 비밀 장소로 가는 소용돌이로 들어가 SECRET_IN, 안의 소용돌이로 나와 SECRET_OUT
 // 결과는 console.log 로 남기고, 헤드리스 캡처는 마지막 화면을 찍는다.
 import { loadCollection, PICKUPS } from '../src/games/ocean/collection.js';
@@ -115,6 +117,30 @@ export async function run(params) {
       ride(S.vortices.find((v) => Math.hypot(v.x - S.secret.x, v.z - S.secret.z) < S.secret.r));
       console.log(!inSecret() ? 'SECRET_OUT' : 'SECRET_OUT_FAIL');
     } else { O.toggleLight(); frames(5); }
+  } else if (name === 'visit' || name === 'tap') {
+    const sp = params.get('sp') || 'turtle';
+    const s = O.sub, S = O.sea;
+    const c = O.creatures.filter((q) => q.species === sp).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
+    const big = sp === 'whale' ? 24 : sp === 'shark' || sp === 'dolphin' ? 10 : 6;
+    const freeze = () => { c.home = { x: c.x, y: c.y, z: c.z }; c.wp = { x: c.x, y: c.y, z: c.z }; c.wpT = 99; };
+    s.yaw = c.yaw + Math.PI * 0.75;
+    s.x = c.x - Math.sin(s.yaw) * big; s.z = c.z - Math.cos(s.yaw) * big;
+    s.y = Math.min(-2, Math.max(c.y + 1, O.floor(s.x, s.z) + 2));
+    s.speed = 0; s.vy = 0;
+    O.snapCam();
+    freeze(); frames(10);
+    console.log('VISIT', sp, c.x.toFixed(1), c.y.toFixed(1), c.z.toFixed(1));
+    if (name === 'tap') {
+      const v = new O.camera.position.constructor(c.x, c.y, c.z).project(O.camera);
+      const r = document.querySelector('canvas').getBoundingClientRect();
+      const res = O.tapAt(r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (-v.y * 0.5 + 0.5) * r.height);
+      console.log('TAP', sp, res ? res.sound + ' ' + res.action : 'MISS');
+      // 캡처용: 생물 옆 비스듬한 곳에서 생물을 바라봄
+      const d = sp === 'whale' ? 22 : sp === 'shark' || sp === 'dolphin' || sp === 'ray' ? 6 : sp === 'fish' ? 6 : 3.2;
+      const a = c.yaw + Math.PI / 3;
+      O.debug.camFix = { x: c.x + Math.sin(a) * d, y: c.y + d * 0.35, z: c.z + Math.cos(a) * d, look: c };
+      frames(Number(params.get('f') || 48));
+    }
   } else if (name === 'book') {
     O.onBook();
   }
