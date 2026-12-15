@@ -43,12 +43,14 @@ const rnd = (c) => {
 // (x,z)가 이 생물이 있을 수 있는 곳인가(맵 안, 바닥+여유가 수면 아래)
 const canBe = (sea, sp, x, z) => Math.abs(x) < LIMIT && Math.abs(z) < LIMIT && floorAt(sea, x, z) + minClear(sp) <= TOP - 0.5;
 
-// 종별 높이 범위 [lo, hi]
+// 종별 높이 범위 [lo, hi] — 매 프레임 생물마다 불려서 새 배열 대신 RANGE를 재사용해 돌려줌
+const RANGE = [0, 0];
 function yRange(sea, sp, x, z) {
   const f = floorAt(sea, x, z), m = minClear(sp), mv = SPECIES[sp].move;
-  if (mv === 'floor') return [f + m, f + m];
-  if (mv === 'hover') return [f + Math.max(1, m), Math.min(TOP - 1, f + 6)];
-  return [f + Math.max(2, m), TOP - 1];
+  if (mv === 'floor') { RANGE[0] = f + m; RANGE[1] = f + m; }
+  else if (mv === 'hover') { RANGE[0] = f + Math.max(1, m); RANGE[1] = Math.min(TOP - 1, f + 6); }
+  else { RANGE[0] = f + Math.max(2, m); RANGE[1] = TOP - 1; }
+  return RANGE;
 }
 
 function pickWaypoint(c, sea) {
@@ -57,7 +59,7 @@ function pickWaypoint(c, sea) {
     const a = rnd(c) * Math.PI * 2, d = Math.sqrt(rnd(c)) * r;
     const x = c.home.x + Math.sin(a) * d, z = c.home.z + Math.cos(a) * d;
     if (!canBe(sea, c.species, x, z)) continue;
-    const [lo, hi] = yRange(sea, c.species, x, z);
+    const yr = yRange(sea, c.species, x, z), lo = yr[0], hi = yr[1];
     c.wp = { x, y: lo + rnd(c) * Math.max(0, hi - lo), z };
     c.wpT = 0;
     return;
@@ -85,7 +87,7 @@ export function spawnCreatures(sea, seed) {
       let p = null;
       for (let t = 0; t < 500 && !p; t++) { const q = ring(0, 25, center.x, center.z); if (ok(q)) p = q; }
       p ??= center;
-      const [lo, hi] = yRange(sea, id, p.x, p.z);
+      const yr = yRange(sea, id, p.x, p.z), lo = yr[0], hi = yr[1];
       const y = lo + rng() * Math.max(0, hi - lo);
       const c = { uid: uid++, species: id, x: p.x, y, z: p.z, yaw: rng() * Math.PI * 2, home: { x: center.x, y, z: center.z }, state: 'idle', action: null, t: 0, rs: (Math.floor(rng() * 0x7fffffff) | 1), wp: null, wpT: 0, patrol: rng() * Math.PI * 2 };
       list.push(c);
@@ -99,7 +101,7 @@ function move(c, sea, vx, vy, vz, dt) {
   const nx = c.x + vx * dt, nz = c.z + vz * dt;
   if (canBe(sea, c.species, nx, nz)) { c.x = nx; c.z = nz; }
   else if (c.state === 'idle') pickWaypoint(c, sea);
-  const [lo, hi] = yRange(sea, c.species, c.x, c.z);
+  const yr = yRange(sea, c.species, c.x, c.z), lo = yr[0], hi = yr[1];
   const mv = SPECIES[c.species].move;
   c.y = mv === 'floor' ? lo : Math.min(TOP, Math.max(floorAt(sea, c.x, c.z) + minClear(c.species), c.y + vy * dt));
   if (mv !== 'floor' && c.state === 'idle') c.y = Math.min(Math.max(c.y, Math.min(lo, hi)), Math.max(hi, lo));
@@ -113,13 +115,14 @@ function move(c, sea, vx, vy, vz, dt) {
   }
 }
 
-// 목표점 쪽으로 speed 속도
+// 목표점 쪽으로 speed 속도 [vx, vy, vz, 거리] — VEL을 재사용해 돌려줌(프레임당 할당 방지)
+const VEL = [0, 0, 0, 0];
 function toward(c, tx, ty, tz, speed) {
   const dx = tx - c.x, dy = ty - c.y, dz = tz - c.z;
   const d = Math.hypot(dx, dy, dz);
-  if (d < 1e-6) return [0, 0, 0, 0];
-  const k = Math.min(speed, d * 2) / d;
-  return [dx * k, dy * k, dz * k, d];
+  const k = d < 1e-6 ? 0 : Math.min(speed, d * 2) / d;
+  VEL[0] = dx * k; VEL[1] = dy * k; VEL[2] = dz * k; VEL[3] = d < 1e-6 ? 0 : d;
+  return VEL;
 }
 
 export function stepCreatures(list, ctx, dt) {
@@ -131,7 +134,7 @@ export function stepCreatures(list, ctx, dt) {
     if (c.state === 'act') {
       c.t += dt;
       if (c.action === 'ink') {
-        const [vx, vy, vz] = toward(c, c.x + (c.x - sub.x), c.y, c.z + (c.z - sub.z), 5);
+        const v = toward(c, c.x + (c.x - sub.x), c.y, c.z + (c.z - sub.z), 5), vx = v[0], vy = v[1], vz = v[2];
         move(c, sea, vx, vy, vz, dt);
       } else if (c.action === 'soar') move(c, sea, Math.sin(c.yaw) * 2, 1.5, Math.cos(c.yaw) * 2, dt);
       else move(c, sea, 0, 0, 0, dt);
@@ -155,7 +158,7 @@ export function stepCreatures(list, ctx, dt) {
     if (c.species === 'dolphin' && dSub < FOLLOW_R) {
       c.state = 'follow';
       const sx = sub.x + Math.cos(sub.yaw) * 6, sz = sub.z - Math.sin(sub.yaw) * 6;
-      const [vx, vy, vz] = toward(c, sx, sub.y, sz, 7);
+      const v = toward(c, sx, sub.y, sz, 7), vx = v[0], vy = v[1], vz = v[2];
       move(c, sea, vx, vy, vz, dt);
       continue;
     }
@@ -165,7 +168,7 @@ export function stepCreatures(list, ctx, dt) {
     if (c.species === 'shark') {
       c.patrol += (sp.speed / PATROL_R) * dt;
       const tx = c.home.x + Math.sin(c.patrol) * PATROL_R, tz = c.home.z + Math.cos(c.patrol) * PATROL_R;
-      const [vx, vy, vz] = toward(c, tx, c.home.y, tz, sp.speed * 1.2);
+      const v = toward(c, tx, c.home.y, tz, sp.speed * 1.2), vx = v[0], vy = v[1], vz = v[2];
       move(c, sea, vx, vy, vz, dt);
       continue;
     }
@@ -173,7 +176,7 @@ export function stepCreatures(list, ctx, dt) {
     // 평소: 목적지 배회
     if (!c.wp) pickWaypoint(c, sea);
     c.wpT += dt;
-    const [vx, vy, vz, d] = toward(c, c.wp.x, c.wp.y, c.wp.z, sp.speed);
+    const v = toward(c, c.wp.x, c.wp.y, c.wp.z, sp.speed), vx = v[0], vy = v[1], vz = v[2], d = v[3];
     if (d < 1 || c.wpT > 25) pickWaypoint(c, sea);
     move(c, sea, vx, vy, vz, dt);
   }

@@ -6,6 +6,7 @@
 //   grab&type=chest&shot=mid       : 그 종류 하나 위로 잠수함을 옮기고 🦀 반복 → GRAB_OK <type> <press수> <도감 증가>, SAVE_OK
 //                                    shot=mid 이면 마지막 누름의 집는 순간에서 멈춤(캡처용)
 //   book                           : 도감 열기
+//   toast                          : 알림 A 1.5초 뒤 알림 B → 1초 뒤에도 B가 보이면 TOAST_OK
 //   sounds                         : 녹음 로드 대기 후 SOUNDS <로드된 id들>
 //   visit&sp=whale                 : 그 종 가장 가까운 개체 뒤쪽으로 잠수함 이동, 생물 고정 → VISIT
 //   tap&sp=octopus                 : visit 후 화면 중앙(생물 위치) 탭 → TAP <sound> <action>, 행동 중간에서 멈춤
@@ -110,7 +111,11 @@ export async function run(params) {
       O.debug.drive = { turn: 0, move: 1, lift: 0 };
       for (let i = 0; i < 600 && O.vortexState.phase !== 'cooldown'; i++) frames(1);
       O.debug.drive = null;
-      frames(40);
+      const bub = document.querySelector('.ocean-bubbles');
+      frames(6);
+      const on = bub.classList.contains('on');
+      frames(34);
+      console.log(on && !bub.classList.contains('on') ? 'BUBBLE_OK' : 'BUBBLE_FAIL ' + on);
     };
     ride(S.vortices.find((v) => v.secret));
     console.log(inSecret() ? 'SECRET_IN' : 'SECRET_IN_FAIL');
@@ -142,6 +147,13 @@ export async function run(params) {
       O.debug.camFix = { x: c.x + Math.sin(a) * d, y: c.y + d * 0.35, z: c.z + Math.cos(a) * d, look: c };
       frames(Number(params.get('f') || 48));
     }
+  } else if (name === 'toast') {
+    O.showToast('A');
+    await sleep(1500);
+    O.showToast('B');
+    await sleep(1000);
+    const t = document.querySelector('.ocean-toast');
+    console.log(!t.hidden && t.textContent === 'B' ? 'TOAST_OK' : 'TOAST_FAIL');
   } else if (name === 'sounds') {
     for (let i = 0; i < 40 && O.loadedSounds().length < 2; i++) await sleep(100);
     console.log('SOUNDS', O.loadedSounds().sort().join(','));

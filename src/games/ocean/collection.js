@@ -18,7 +18,7 @@ export const KINDS = [
   { id: 'vase', name: '고대 항아리', emoji: '🏺', zone: 'deep' },
 ];
 
-const P = (zone, yields, opts = {}) => ({ zone, yields, stuck: 0, glow: false, needsLight: false, ...opts });
+const P = (zone, yields, opts = {}) => ({ zone, yields, stuck: 0, glow: false, ...opts });
 
 // 바닷속 물건 종류 → 집으면 도감에 들어가는 것(yields). stuck: 뽑힐 때까지 눌러야 하는 횟수.
 export const PICKUPS = {
@@ -31,10 +31,10 @@ export const PICKUPS = {
   seaglass: P('mid', ['seaglass']),
   anchor: P('mid', ['anchor']),
   bottle: P('mid', ['bottle']),
-  chest: P('deep', ['coin', 'coin', 'coin', 'gem', 'gem'], { stuck: 3, needsLight: true }),
+  chest: P('deep', ['coin', 'coin', 'coin', 'gem', 'gem'], { stuck: 3 }),
   crystal: P('deep', ['crystal'], { stuck: 2, glow: true }),
-  crown: P('deep', ['crown'], { needsLight: true }),
-  vase: P('deep', ['vase'], { needsLight: true }),
+  crown: P('deep', ['crown']),
+  vase: P('deep', ['vase']),
 };
 
 const KEY = 'jgw.ocean.collection';

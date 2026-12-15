@@ -261,12 +261,13 @@ function buildVortices(sea) {
     update(time) {
       for (const s of spins) s.rotation.y = -time * 2.2;
       for (const b of bubbles) {
-        b.seeds.forEach(([a, ph, r], i) => {
+        for (let i = 0; i < b.seeds.length; i++) {
+          const sd = b.seeds[i], a = sd[0], ph = sd[1], r = sd[2];
           const t = (ph + time * 0.25) % 1;
           const ang = a + time * 2;
           m4.makeTranslation(Math.sin(ang) * r * (1 - t * 0.5), -H / 2 + t * H, Math.cos(ang) * r * (1 - t * 0.5));
           b.mesh.setMatrixAt(i, m4);
-        });
+        }
         b.mesh.instanceMatrix.needsUpdate = true;
       }
     },

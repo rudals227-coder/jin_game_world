@@ -54,13 +54,25 @@ export function pressClaw(claw, sub, items) {
 const DUR = { extend: CLAW.tExtend, grab: CLAW.tGrab, retract: CLAW.tRetract };
 const NEXT = { extend: 'grab', grab: 'retract', retract: 'idle' };
 
-export function stepClaw(claw, dt) {
+// 집는 순간 손이 닿는가(누를 때 범위 + 1m 여유). 뻗는 사이 잠수함이 멀어지면 허탕.
+function stillInReach(sub, it) {
+  const rx = sub.x + Math.sin(sub.yaw) * CLAW.ahead, rz = sub.z + Math.cos(sub.yaw) * CLAW.ahead;
+  const dy = sub.y - it.y;
+  return dy >= -1.5 && dy <= CLAW.reach + 1 && Math.hypot(it.x - rx, it.z - rz) <= CLAW.radius + 1;
+}
+
+// sub를 주면 집는 순간 거리를 다시 확인(생략하면 확인 안 함)
+export function stepClaw(claw, dt, sub) {
   const ev = { grabbed: null, tugged: null, done: false };
   if (claw.phase === 'idle') return ev;
   claw.t += dt;
   while (claw.phase !== 'idle' && claw.t >= DUR[claw.phase]) {
     claw.t -= DUR[claw.phase];
     claw.phase = NEXT[claw.phase];
+    if (claw.phase === 'grab' && claw.target && sub && !stillInReach(sub, claw.target)) {
+      claw.target = null;
+      claw.mode = 'miss';
+    }
     if (claw.phase === 'grab' && claw.target) {
       if (claw.mode === 'take') { claw.target.taken = true; ev.grabbed = claw.target; }
       else if (claw.mode === 'tug') { claw.target.stuck -= 1; ev.tugged = claw.target; }

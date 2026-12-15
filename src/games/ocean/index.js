@@ -25,6 +25,7 @@ const CAM_HEIGHT = 3;
 const DRAG_PX = 8;
 const TAP_MS = 300;
 const ORBIT_RETURN_DELAY = 2;
+const CAM_SAMPLES = [0.2, 0.4, 0.6, 0.8, 1]; // 잠수함→카메라 사이 언덕 가림 검사 지점
 const ZONE_NAMES = { shallow: '얕은 산호초', mid: '중간 비탈', deep: '깊은 협곡' };
 const KIND = Object.fromEntries(KINDS.map((k) => [k.id, k]));
 
@@ -116,6 +117,7 @@ export function mount(container) {
     return m;
   });
   const CREATURE_VIEW = 120;
+  const creatureCtx = { sub, sea };
 
   // ---------- 집게·도감 ----------
   const claw = createClaw();
@@ -123,7 +125,8 @@ export function mount(container) {
   let carried = null; // 집게에 들린 물건
   let col = loadCollection();
   const timers = new Set();
-  const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); };
+  const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
+  const cancel = (id) => { clearTimeout(id); timers.delete(id); };
   const renderBookBtn = () => { bookBtn.textContent = '📖 ' + totalCount(col); };
   function renderBook() {
     book.innerHTML = '';
@@ -151,10 +154,12 @@ export function mount(container) {
   renderBookBtn();
   const onBook = () => { renderBook(); book.hidden = !book.hidden; };
   bookBtn.addEventListener('click', onBook);
+  let toastTimer = null;
   const showToast = (text) => {
     toast.textContent = text;
     toast.hidden = false;
-    later(() => (toast.hidden = true), 2000);
+    cancel(toastTimer); // 앞 알림의 타이머가 새 알림을 일찍 끄지 않게
+    toastTimer = later(() => (toast.hidden = true), 2000);
   };
   const tmpW = new THREE.Vector3();
   // 집은 물건의 이모지가 집게 위치에서 도감 버튼으로 날아감
@@ -249,10 +254,11 @@ export function mount(container) {
     if (pressClaw(claw, sub, sea.items)) playClaw('extend');
   };
   let prevClawPhase = 'idle';
+  let bubbleUntil = 0;
   const onClawDown = (e) => {
     e.preventDefault();
     clawBtn.classList.add('on');
-    setTimeout(() => clawBtn.classList.remove('on'), 150);
+    later(() => clawBtn.classList.remove('on'), 150);
     doClaw();
   };
   clawBtn.addEventListener('pointerdown', onClawDown);
@@ -366,10 +372,9 @@ export function mount(container) {
     seaSound.update({ speed: Math.min(1, Math.abs(inp.move) + Math.abs(inp.turn) * 0.4), lift: Math.abs(inp.lift), depth: -sub.y }, dt);
     const vev = stepVortex(vortexState, sub, sea.vortices, dt);
     if (vev.captured) playVortex();
-    bubbles.classList.toggle('on', isSpinning(vortexState) && vortexState.t > VORTEX.spinTime - 0.35);
+    if (vev.teleported) bubbleUntil = time + 0.4; // 순간이동 뒤 0.4초간 거품으로 카메라 이동을 가림
+    bubbles.classList.toggle('on', (isSpinning(vortexState) && vortexState.t > VORTEX.spinTime - 0.35) || time < bubbleUntil);
     if (vev.teleported) {
-      bubbles.classList.add('on');
-      later(() => bubbles.classList.remove('on'), 400);
       if (carried) { collect(carried); carried = null; }
       resetClaw(claw);
       camSnap = true;
@@ -377,7 +382,7 @@ export function mount(container) {
     }
 
     // 집게
-    const ev = stepClaw(claw, dt);
+    const ev = stepClaw(claw, dt, sub);
     if (prevClawPhase === 'grab' && claw.phase !== 'grab') playClaw('clack');
     prevClawPhase = claw.phase;
     if (ev.tugged) { items.wiggle(ev.tugged); playClaw('tug'); }
@@ -396,15 +401,15 @@ export function mount(container) {
     items.update(time, dt, target, camera.position);
 
     // 생물
-    stepCreatures(creatures, { sub, sea }, dt);
-    creatures.forEach((c, i) => {
-      const m = creatureModels[i];
+    stepCreatures(creatures, creatureCtx, dt);
+    for (let i = 0; i < creatures.length; i++) {
+      const c = creatures[i], m = creatureModels[i];
       m.group.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < CREATURE_VIEW;
-      if (!m.group.visible) return;
+      if (!m.group.visible) continue;
       m.group.position.set(c.x, c.y, c.z);
       m.group.rotation.y = c.yaw;
       animateCreature(m, c, time);
-    });
+    }
 
     // 라이트 힌트: 깊은 곳에서 아직 라이트를 한 번도 안 켰으면 💡 깜빡
     lightBtn.classList.toggle('ocean-blink', !state.lightUsed && SURFACE_Y - sub.y >= DARK_DEPTH);
@@ -422,7 +427,7 @@ export function mount(container) {
     let cx = sub.x - Math.sin(vy) * CAM_DIST * flat, cz = sub.z - Math.cos(vy) * CAM_DIST * flat;
     let cy = sub.y + CAM_HEIGHT + cam.orbitPitch * 6 + clawView * 2.5;
     // 잠수함과 카메라 사이를 언덕이 가리면 가린 곳 앞까지 카메라를 당김
-    for (const t of [0.2, 0.4, 0.6, 0.8, 1]) {
+    for (const t of CAM_SAMPLES) {
       const px = sub.x + (cx - sub.x) * t, pz = sub.z + (cz - sub.z) * t;
       if (sub.y + 0.6 + (cy - sub.y - 0.6) * t >= floorAt(sea, px, pz) + 0.8) continue;
       const k = Math.max(0.3, t - 0.2);
@@ -449,7 +454,7 @@ export function mount(container) {
   loop.start();
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, vortexState, creatures, creatureModels, tapAt, getCol: () => col, loadedSounds, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
+  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, vortexState, creatures, creatureModels, tapAt, getCol: () => col, loadedSounds, showToast, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
 
   return function unmount() {
     loop.stop();

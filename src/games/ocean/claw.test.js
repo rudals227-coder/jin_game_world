@@ -102,3 +102,35 @@ test('clawExtent는 뻗을 때 0→1, 올릴 때 1→0', () => {
   stepClaw(c, CLAW.tExtend / 2 + 0.01);
   assert.equal(clawExtent(c), 1);
 });
+
+// 팔을 뻗는 사이 잠수함이 멀어지면, 집는 순간 손이 닿지 않으므로 허탕
+test('집는 순간 대상이 범위 밖이면 허탕(taken·stuck 그대로)', () => {
+  for (const extra of [{}, { stuck: 3 }]) {
+    const c = createClaw();
+    const s = sub();
+    const it = item(0, -12, 1, extra);
+    assert.equal(pressClaw(c, s, [it]), true);
+    s.x = 6; // 뻗는 동안 6m 이동
+    let grabbed = null, tugged = null;
+    for (let i = 0; i < 300 && c.phase !== 'idle'; i++) {
+      const e = stepClaw(c, DT, s);
+      grabbed = grabbed || e.grabbed;
+      tugged = tugged || e.tugged;
+    }
+    assert.equal(grabbed, null);
+    assert.equal(tugged, null);
+    assert.equal(it.taken, false);
+    assert.equal(it.stuck, extra.stuck || 0);
+  }
+});
+
+test('조금 움직인 정도(1m)면 그대로 집는다', () => {
+  const c = createClaw();
+  const s = sub();
+  const it = item(0, -12, 1);
+  pressClaw(c, s, [it]);
+  s.x = 1;
+  let grabbed = null;
+  for (let i = 0; i < 300 && c.phase !== 'idle'; i++) grabbed = grabbed || stepClaw(c, DT, s).grabbed;
+  assert.equal(grabbed, it);
+});
