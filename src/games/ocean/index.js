@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createLoop } from '../../engine/loop.js';
 import { createMuteButton, resumeAudio } from '../../engine/audio.js';
 import { generateSeabed, floorAt, SURFACE_Y } from './seabed.js';
-import { createSub, stepSub } from './sub.js';
+import { SUB, createSub, stepSub } from './sub.js';
 import { DARK_DEPTH } from './ambience.js';
 import { buildWorld } from './world.js';
 import { buildSub, updateSubModel } from './models/sub.js';
@@ -22,6 +22,8 @@ import { createQualityMonitor } from '../jungle/quality.js';
 const PIXEL_STEPS = [2, 1.5, 1.25, 1];
 const CAM_DIST = 8;
 const CAM_HEIGHT = 3;
+const CAM_PITCH_RISE = 3; // 하강·상승 시 카메라 높이 변화(m)
+const CAM_PITCH_LOOK = 3; // 하강·상승 시 바라보는 점 높이 변화(m)
 const DRAG_PX = 8;
 const TAP_MS = 300;
 const ORBIT_RETURN_DELAY = 2;
@@ -425,7 +427,9 @@ export function mount(container) {
     const vy = cam.yaw + cam.orbitYaw;
     const flat = Math.cos(cam.orbitPitch * 0.7);
     let cx = sub.x - Math.sin(vy) * CAM_DIST * flat, cz = sub.z - Math.cos(vy) * CAM_DIST * flat;
-    let cy = sub.y + CAM_HEIGHT + cam.orbitPitch * 6 + clawView * 2.5;
+    // 내려갈 땐(tilt>0) 위에서 내려다보고, 올라갈 땐 아래에서 올려다봄
+    const pitchView = sub.tilt / SUB.maxTilt;
+    let cy = sub.y + CAM_HEIGHT + cam.orbitPitch * 6 + clawView * 2.5 + pitchView * CAM_PITCH_RISE;
     // 잠수함과 카메라 사이를 언덕이 가리면 가린 곳 앞까지 카메라를 당김
     for (const t of CAM_SAMPLES) {
       const px = sub.x + (cx - sub.x) * t, pz = sub.z + (cz - sub.z) * t;
@@ -438,7 +442,7 @@ export function mount(container) {
     camTarget.set(cx, cy, cz);
     if (camSnap) { camera.position.copy(camTarget); camSnap = false; }
     else camera.position.lerp(camTarget, Math.min(1, dt * 5));
-    camera.lookAt(sub.x + Math.sin(sub.yaw) * 2, sub.y + 0.6, sub.z + Math.cos(sub.yaw) * 2);
+    camera.lookAt(sub.x + Math.sin(sub.yaw) * 2, sub.y + 0.6 - pitchView * CAM_PITCH_LOOK, sub.z + Math.cos(sub.yaw) * 2);
     if (debug.camFix) { camera.position.copy(debug.camFix); const L = debug.camFix.look || sub; camera.lookAt(L.x, L.y, L.z); }
 
     world.update(camera.position, dt, state.light);

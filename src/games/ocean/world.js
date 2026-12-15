@@ -10,6 +10,7 @@ const SAND = '#f2e3b3';
 const MID = '#8aa0a8';
 const DEEP = '#2b3442';
 const ROCK = '#6b6f78';
+const BOMMIE = '#a08a7e'; // 산호 언덕 바위: 따뜻한 석회암 빛
 const RAY_COUNT = 10;
 const SNOW = 700;
 const SNOW_BOX = 40;
@@ -24,7 +25,8 @@ export function buildWorld(sea, renderer) {
   scene.add(buildTerrain(sea));
   const surface = buildSurface(disposables);
   scene.add(surface.mesh);
-  for (const m of buildCorals(sea, rng)) scene.add(m);
+  const corals = buildCorals(sea, rng);
+  for (const m of corals.meshes) scene.add(m);
   const kelp = buildKelp(sea, rng);
   scene.add(kelp.mesh);
   scene.add(buildRocks(sea, rng));
@@ -55,6 +57,7 @@ export function buildWorld(sea, renderer) {
     sun.intensity = a.sun * 2;
     surface.map.offset.set(time * 0.01, time * 0.013);
     kelp.uTime.value = time;
+    corals.uTime.value = time;
     rays.update(camPos, a.rays, time);
     snow.update(camPos, dt);
     vortices.update(time);
@@ -130,28 +133,72 @@ function coralGeometries() {
   const tube = mergeGeometries([[0, 0, 1], [0.3, 0.1, 0.7], [-0.25, -0.2, 0.8]].map(([x, z, h]) => new THREE.CylinderGeometry(0.14, 0.12, h, 7, 1, true).translate(x, h / 2, z)));
   const fan = new THREE.CircleGeometry(0.8, 12, 0, Math.PI).translate(0, 0.05, 0);
   const table = mergeGeometries([new THREE.CylinderGeometry(0.1, 0.15, 0.5, 6).translate(0, 0.25, 0), new THREE.CylinderGeometry(0.8, 0.7, 0.12, 10).translate(0, 0.55, 0)]);
-  return [brain, branch, tube, fan, table];
+  // 말미잘: 둥근 몸통 + 둘레로 퍼진 촉수 두 겹
+  const anemone = mergeGeometries([
+    new THREE.CylinderGeometry(0.25, 0.3, 0.25, 10).translate(0, 0.12, 0),
+    ...Array.from({ length: 16 }, (_, i) => {
+      const inner = i % 2, a = (i / 16) * Math.PI * 2, r = inner ? 0.1 : 0.2;
+      return new THREE.CylinderGeometry(0.03, 0.05, 0.6, 4).translate(0, 0.3, 0).rotateZ(inner ? 0.25 : 0.6).rotateY(a).translate(Math.sin(a) * r, 0.22, Math.cos(a) * r);
+    }),
+  ]);
+  // 사슴뿔: 줄기 3개가 비스듬히 뻗고 끝에서 두 갈래
+  const seg = (o, tilt, rotY, len, r) => {
+    const geo = new THREE.CylinderGeometry(r * 0.6, r, len, 5).translate(0, len / 2, 0).rotateZ(tilt).rotateY(rotY).translate(o[0], o[1], o[2]);
+    const end = [o[0] - len * Math.sin(tilt) * Math.cos(rotY), o[1] + len * Math.cos(tilt), o[2] + len * Math.sin(tilt) * Math.sin(rotY)];
+    return { geo, end };
+  };
+  const stag = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const main = seg([0, 0, 0], 0.45, a, 0.8, 0.09);
+    stag.push(main.geo, seg(main.end, 0.2, a + 0.6, 0.45, 0.06).geo, seg(main.end, 0.7, a - 0.5, 0.4, 0.06).geo);
+  }
+  const staghorn = mergeGeometries(stag);
+  // 통 해면: 위가 넓은 속 빈 통
+  const barrel = new THREE.CylinderGeometry(0.42, 0.28, 1.1, 10, 1, true).translate(0, 0.55, 0);
+  return [brain, branch, tube, fan, table, anemone, staghorn, barrel];
 }
+
+// 종류별 물결 흔들림 세기(로컬 높이² 비례): 부채는 살짝, 말미잘 촉수는 크게
+const CORAL_SWAY = [0, 0, 0, 0.12, 0, 0.45, 0, 0];
+const CORAL_DOUBLE = [3, 7]; // 얇은 면이라 양면 렌더
+const CORAL_GLOW = 0.28; // 자기 색으로 살짝 빛남(물빛에 묻히지 않게)
 
 function buildCorals(sea, rng) {
   const geos = coralGeometries();
   const meshes = [];
+  const uTime = { value: 0 };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
   geos.forEach((geo, kind) => {
     const list = sea.corals.filter((k) => k.kind === kind);
     if (!list.length) { geo.dispose(); return; }
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, side: kind === 3 ? THREE.DoubleSide : THREE.FrontSide });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, side: CORAL_DOUBLE.includes(kind) ? THREE.DoubleSide : THREE.FrontSide });
+    const sway = CORAL_SWAY[kind];
+    mat.onBeforeCompile = (sh) => {
+      if (sway) {
+        sh.uniforms.uTime = uTime;
+        sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>\n  float ph = instanceMatrix[3].x * 0.4 + instanceMatrix[3].z * 0.3;\n  float yy = position.y * position.y;\n  transformed.x += sin(uTime * 1.6 + ph) * ${sway.toFixed(2)} * yy;\n  transformed.z += cos(uTime * 1.3 + ph) * ${(sway * 0.7).toFixed(2)} * yy;`,
+        );
+      }
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ${CORAL_GLOW.toFixed(2)};`,
+      );
+    };
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((k, i) => {
       e.set(0, rng() * Math.PI * 2, 0);
       q.setFromEuler(e);
       m4.compose(p.set(k.x, k.y - 0.05, k.z), q, s.setScalar(k.scale));
       mesh.setMatrixAt(i, m4);
-      mesh.setColorAt(i, c.setHSL(k.hue, 0.75, 0.55 + rng() * 0.1));
+      mesh.setColorAt(i, c.setHSL(k.hue, 0.85 + rng() * 0.15, 0.52 + rng() * 0.12));
     });
+    if (sway) mesh.frustumCulled = false; // 흔들림으로 경계가 바뀜
     meshes.push(mesh);
   });
-  return meshes;
+  return { meshes, uTime };
 }
 
 function buildKelp(sea, rng) {
@@ -177,9 +224,10 @@ function buildKelp(sea, rng) {
   return { mesh, uTime };
 }
 
-// 바위 + 아치(구 장애물들을 거친 돌로)
+// 바위 + 아치 + 산호 언덕(구 장애물들을 거친 돌로)
 function buildRocks(sea, rng) {
-  const all = [...sea.rocks, ...sea.arches.flatMap((a) => a.spheres)];
+  const bommie = new Set(sea.bommies.flatMap((b) => b.spheres));
+  const all = [...sea.rocks, ...sea.arches.flatMap((a) => a.spheres), ...bommie];
   const geo = new THREE.IcosahedronGeometry(1, 1);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -193,7 +241,7 @@ function buildRocks(sea, rng) {
     q.setFromEuler(e.set(rng() * 3, rng() * 3, rng() * 3));
     m4.compose(p.set(r.x, r.y, r.z), q, s.setScalar(r.r * 1.05));
     mesh.setMatrixAt(i, m4);
-    mesh.setColorAt(i, c.set(ROCK).offsetHSL(0, 0, (rng() - 0.5) * 0.12));
+    mesh.setColorAt(i, c.set(bommie.has(r) ? BOMMIE : ROCK).offsetHSL(0, 0, (rng() - 0.5) * 0.12));
   });
   return mesh;
 }

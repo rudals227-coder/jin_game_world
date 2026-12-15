@@ -1,6 +1,6 @@
 // 개발용 헤드리스 시나리오(window.__ocean 조작). ?script=<이름>&...
 //   drive&turn=0&move=1&lift=0&t=3 : 입력 주입 t초 후 위치를 DRIVE 로 출력
-//   place&at=shallow|mid|deep|secret|arch&light=1 : 잠수함을 해당 장소로 옮김(light=1이면 라이트 켬)
+//   place&at=shallow|mid|deep|secret|arch|bommie&light=1 : 잠수함을 해당 장소로 옮김(light=1이면 라이트 켬)
 //   look&side=front|left|top       : 잠수함을 옆에서 보는 카메라(모델 확인용)
 //   blur                           : ▲ 버튼 누른 채 blur → 1초간 위치 변화 없으면 BLUR_OK
 //   grab&type=chest&shot=mid       : 그 종류 하나 위로 잠수함을 옮기고 🦀 반복 → GRAB_OK <type> <press수> <도감 증가>, SAVE_OK
@@ -39,6 +39,7 @@ function place(O, at) {
   else if (at === 'mid') p = findSpot(O, (f, x, z) => f < -25 && f > -32 && sd(x, z) > 40);
   else if (at === 'deep') p = findSpot(O, (f, x, z) => f < -60 && sd(x, z) > 40);
   else if (at === 'secret') p = { x: S.secret.x, z: S.secret.z - 6, f: -40 };
+  else if (at === 'bommie') { const b = S.bommies[0]; p = { x: b.x - 12, z: b.z, f: O.floor(b.x, b.z) + 1 }; sub.yaw = Math.PI / 2; }
   else if (at === 'arch') { const a = S.arches[0]; p = { x: a.x - Math.sin(a.yaw) * 14, z: a.z - Math.cos(a.yaw) * 14, f: a.spheres[0].y }; }
   sub.x = p.x; sub.z = p.z; sub.y = Math.min(-2, Math.max(p.f, O.floor(p.x, p.z)) + 4);
   if (at === 'arch') sub.yaw = S.arches[0].yaw;

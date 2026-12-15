@@ -5,15 +5,16 @@
 import { floorAt, SURFACE_Y, WORLD_SIZE } from './seabed.js';
 
 export const SUB = {
-  maxSpeed: 6,
-  reverseMax: 3,
-  accel: 4,
-  drag: 2.5,
+  maxSpeed: 8.5,
+  reverseMax: 4,
+  accel: 6,
+  drag: 3.5,
   turnRate: 1.4,
   turnResp: 5,
-  vMax: 3,
-  vAccel: 5,
-  vDrag: 4,
+  vMax: 4.5,
+  vAccel: 7,
+  vDrag: 5,
+  maxTilt: 0.55, // 위아래로 갈 때 앞코를 숙이는/드는 최대 각(라디안, 약 30°)
   radius: 1.3,
   clearance: 1.2,
   ceiling: SURFACE_Y - 1.2,
@@ -103,7 +104,8 @@ export function stepSub(sub, input, sea, dt) {
   if (ev.bumped) sub.speed *= 0.5;
 
   // 시각용 값
-  sub.tilt += ((-sub.vy / SUB.vMax) * 0.2 - sub.tilt) * Math.min(1, dt * 4);
+  // 내려가면 앞코를 숙이고(+), 올라가면 든다(−)
+  sub.tilt += ((-sub.vy / SUB.vMax) * SUB.maxTilt - sub.tilt) * Math.min(1, dt * 5);
   sub.propSpin += (sub.speed * 2.5 + Math.abs(sub.vy) * 1.5 + Math.abs(sub.turn) * 2) * dt;
   sub.bumped = ev.bumped;
   return ev;
