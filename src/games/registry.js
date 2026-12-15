@@ -118,6 +118,16 @@ export const games = [
     cover: jungleCover,
     load: () => import('./jungle/index.js'),
   },
+  {
+    id: 'ocean',
+    title: '해저 탐험',
+    desc: '잠수함으로 바닷속 보물을 캐자.',
+    tagline: '진이 잠수함을 타고 산호초부터 깊은 협곡까지, 집게로 보물을 캐며 바닷속을 탐험하세요.',
+    tags: ['탐험', '3D', '터치'],
+    accent: '#1fa2c9',
+    cover: oceanCover,
+    load: () => import('./ocean/index.js'),
+  },
   // [비활성화] 배틀 아레나 — 나중에 다시 켜려면 이 블록 주석을 해제.
   // {
   //   id: 'battle',
@@ -629,6 +639,45 @@ function jungleCover(uid = 'j') {
       <circle cx="140" cy="172" r="24" fill="#1b2a34"/><circle cx="140" cy="172" r="11" fill="#a0a5a9"/>
       <circle cx="262" cy="172" r="24" fill="#1b2a34"/><circle cx="262" cy="172" r="11" fill="#a0a5a9"/>
     </g>
+  </svg>`;
+}
+
+function oceanCover(uid = 'o') {
+  const W = 400, H = 240;
+  const coral = (x, y, c, s = 1) => `<g transform="translate(${x},${y}) scale(${s})" fill="${c}">
+      <path d="M0,0 Q-4,-22 -14,-34 M0,0 Q2,-26 10,-40 M0,0 Q6,-14 20,-22" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <circle cx="-14" cy="-34" r="5"/><circle cx="10" cy="-40" r="5"/><circle cx="20" cy="-22" r="5"/>
+    </g>`;
+  const bubble = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#e8fbff" stroke-width="2" opacity="0.8"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="osea-${uid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#5fd3f0"/>
+        <stop offset="0.6" stop-color="#1f5fa8"/>
+        <stop offset="1" stop-color="#0b2347"/>
+      </linearGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#osea-${uid})"/>
+    <path d="M40,0 L90,0 L140,150 L70,150Z M220,0 L260,0 L290,140 L230,140Z" fill="#e8fbff" opacity="0.12"/>
+    <path d="M0,205 Q100,185 200,200 T400,195 L400,240 L0,240Z" fill="#f2e3b3"/>
+    ${coral(40, 210, '#ff6f91')}
+    ${coral(350, 205, '#ffb648', 0.9)}
+    ${coral(310, 215, '#b06cf0', 0.7)}
+    ${bubble(300, 60, 6)}${bubble(312, 40, 4)}${bubble(305, 24, 3)}
+    <g transform="translate(150,70)">
+      <rect x="0" y="20" width="110" height="46" rx="16" fill="#6d8eb0"/>
+      <rect x="30" y="8" width="40" height="14" rx="6" fill="#f4f4f4"/>
+      <circle cx="110" cy="43" r="26" fill="#aee9ef" opacity="0.75"/>
+      <rect x="112" y="34" width="12" height="16" rx="2" fill="#fe8a18"/>
+      <path d="M95,12 L140,12 Q150,12 150,22 L150,64" stroke="#f2cd37" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <circle cx="150" cy="70" r="5" fill="#fe8a18"/>
+      <rect x="-22" y="26" width="24" height="34" rx="6" fill="#0055bf"/>
+      <path d="M-22,30 L-34,20 M-22,56 L-34,66" stroke="#a0a5a9" stroke-width="5"/>
+      <rect x="40" y="58" width="30" height="22" rx="8" fill="#0055bf"/>
+      <path d="M85,66 L92,100" stroke="#f2cd37" stroke-width="6"/>
+      <path d="M92,100 L82,116 M92,100 L102,116" stroke="#1b2a34" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(240,192)"><rect x="-14" y="-12" width="28" height="18" rx="3" fill="#8a5a2b"/><rect x="-14" y="-12" width="28" height="5" fill="#f2cd37"/></g>
   </svg>`;
 }
 

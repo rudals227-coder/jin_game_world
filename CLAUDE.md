@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm test` — 단위 테스트(Node 내장 `node:test`, `src/**/*.test.js`). 추가 의존성 없음.
 - 배포: `dist/`를 정적 호스팅(GitHub Pages 등)에 업로드. `vite.config.js`의 `base: './'` 덕분에 서브경로 호스팅에서도 자산 경로가 유지된다.
 
-테스트는 순수 모델 파일 옆에 `*.test.js`로 둔다(현재 `src/gate/`, `src/hub/`, `games/jungle/`). 모델 로직(`games/*/puzzle.js`, `editor.js` 등)은 캔버스에 의존하지 않는 순수 함수라 단위 테스트를 붙이기 쉽다.
+테스트는 순수 모델 파일 옆에 `*.test.js`로 둔다(현재 `src/gate/`, `src/hub/`, `games/jungle/`, `games/ocean/`). 모델 로직(`games/*/puzzle.js`, `editor.js` 등)은 캔버스에 의존하지 않는 순수 함수라 단위 테스트를 붙이기 쉽다.
 
 개발용 `dev/jungle.html`(+`dev/showroom.js`, `dev/scripts.js`, `dev/shot.sh`)은 관문을 건너뛰고 정글 게임·모델 쇼룸을 바로 띄우는 하네스다. 빌드에 포함되지 않는다.
 
@@ -85,6 +85,17 @@ export function mount(container) {
 - **정리 필수**: unmount에서 루프 정지, 리스너 해제, `disposeScene` + `disposeBrickCache` + `renderer.dispose()` + `renderer.forceContextLoss()` — 안 하면 허브 왕복 시 WebGL 컨텍스트가 샌다.
 - **소리**: 동물 울음은 실제 녹음(`sounds/*.mp3`, 출처 `sounds/CREDITS.md` + 게임 내 ⓘ). `engine/audio.js`의 `getAudioContext()`로 공유 컨텍스트·음소거를 따른다. 엔진·물보라·경적은 합성.
 - 품질 안전장치: 2초 평균 프레임 > 22ms면 pixelRatio를 2→1.5→1.25→1로 낮춤.
+
+### 참조 구현: 해저 탐험(`src/games/ocean/`)
+
+진이의 레고 잠수함(SUB86)으로 산호초~깊은 협곡을 다니며 집게로 수집품을 캐는 three.js 3D 게임. 실패·제한(산소·배터리) 없음. **정글 코드는 고치지 않고 부품만 import**: `../jungle/models/brick.js`(`buildBrickGroup`·`disposeBrickCache`), `../jungle/carBricks.js`(`STUD`·`PLATE`), `../jungle/quality.js`, `../jungle/island.js`(`mulberry32`).
+- **순수 모델(three 모름, 테스트 있음)**: `seabed.js`(시드 기반 해저: 높이맵 얕음 > -18 > 중간 > -40 > 깊음, 협곡·바위 아치·바위벽으로 둘러싼 비밀 구덩이·소용돌이 4개·수집품 배치, `floorAt`/`zoneAt`/`inSecret`), `sub.js`(잠수함 3D 이동: 손 떼면 떠 있기, 수면·바닥·벽 미끄러짐, 끼임 복구), `claw.js`(집게 대상 고르기·허탕·박힌 물건 여러 번 당기기, 사거리 6m + 멀면 희미한 힌트), `vortex.js`(끌려감→회전→순간이동→재포획 대기), `creatures.js`(11종 스폰·비켜서기·돌고래 따라오기·톡 행동), `collection.js`(14종 수집품·도감 localStorage `jgw.ocean.collection`, 깨지거나 막히면 빈 도감), `ambience.js`(깊이별 물빛·안개·밝기), `subBricks.js`(잠수함 브릭 데이터).
+- **뷰**: `world.js`(지형·수면·산호·해초 흔들림·바위·빛줄기·바다 눈·소용돌이 나선), `models/`(`sub.js` 잠수함+집게 팔+라이트, `items.js` 수집품+대상 강조 빛 구슬, `creatures.js` 생물 블록 모델+행동 애니메이션), `sounds.js`, `index.js`(입력·카메라·루프·탭 판정·도감 패널).
+- 좌표: 미터, 맵 중심 원점, 수면 y=0(물속은 y<0), 전방 `(sin yaw, cos yaw)`.
+- **조작**: 좌하단 십자(◀ ▶ 돌기, ⤒ ⤓ 위아래), 우하단 🦀 집게 + ▲ 앞 / ▼ 뒤, 위쪽 💡 라이트·📖 도감·ⓘ 소리 출처. 키보드: 방향키/A·D, W/S·PageUp/PageDown, 스페이스(집게), L(라이트). 캔버스 드래그는 카메라, 탭은 광선–생물 중심 거리로 생물 선택.
+- **소리**: 돌고래·혹등고래는 Wikimedia Commons CC0 녹음(`sounds/*.wav`, 출처 `sounds/CREDITS.md` + 게임 내 ⓘ), 나머지는 합성.
+- **정리 필수**: 정글과 같음(루프·리스너·`disposeScene`·`disposeBrickCache`·`renderer.dispose()`·`forceContextLoss()`) + 바다 소리 `stop()`, 날아가는 이모지·타이머 정리.
+- 개발 하네스: `dev/ocean.html`(`?remount=N` 누수 확인, `?script=` → `dev/oceanScripts.js`의 drive·place·grab·vortex·tap·sounds 등).
 
 ### 수학 관문 (`src/gate/`)
 
