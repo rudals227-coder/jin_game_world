@@ -6,6 +6,7 @@
 //   grab&type=chest&shot=mid       : 그 종류 하나 위로 잠수함을 옮기고 🦀 반복 → GRAB_OK <type> <press수> <도감 증가>, SAVE_OK
 //                                    shot=mid 이면 마지막 누름의 집는 순간에서 멈춤(캡처용)
 //   book                           : 도감 열기
+//   sounds                         : 녹음 로드 대기 후 SOUNDS <로드된 id들>
 //   visit&sp=whale                 : 그 종 가장 가까운 개체 뒤쪽으로 잠수함 이동, 생물 고정 → VISIT
 //   tap&sp=octopus                 : visit 후 화면 중앙(생물 위치) 탭 → TAP <sound> <action>, 행동 중간에서 멈춤
 //   vortex                         : 비밀 장소로 가는 소용돌이로 들어가 SECRET_IN, 안의 소용돌이로 나와 SECRET_OUT
@@ -141,6 +142,9 @@ export async function run(params) {
       O.debug.camFix = { x: c.x + Math.sin(a) * d, y: c.y + d * 0.35, z: c.z + Math.cos(a) * d, look: c };
       frames(Number(params.get('f') || 48));
     }
+  } else if (name === 'sounds') {
+    for (let i = 0; i < 40 && O.loadedSounds().length < 2; i++) await sleep(100);
+    console.log('SOUNDS', O.loadedSounds().sort().join(','));
   } else if (name === 'book') {
     O.onBook();
   }

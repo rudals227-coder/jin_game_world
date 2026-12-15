@@ -12,6 +12,7 @@ import { buildSub, updateSubModel } from './models/sub.js';
 import { buildItems } from './models/items.js';
 import { buildCreature, animateCreature } from './models/creatures.js';
 import { spawnCreatures, stepCreatures, pokeCreature } from './creatures.js';
+import { CREDITS, loadCreatureSounds, loadedSounds, playCreature, createSeaSound, playClaw, playCollect, playVortex } from './sounds.js';
 import { CLAW, createClaw, findTarget, pressClaw, stepClaw, clawExtent, resetClaw } from './claw.js';
 import { VORTEX, createVortexState, stepVortex, isSpinning } from './vortex.js';
 import { KINDS, PICKUPS, loadCollection, saveCollection, addFinds, totalCount, foundKinds } from './collection.js';
@@ -44,7 +45,21 @@ export function mount(container) {
   const toast = el('div', 'ocean-toast');
   toast.hidden = true;
   const bubbles = el('div', 'ocean-bubbles');
-  topbar.append(button('← 허브', () => (location.hash = '#/')), lightBtn, spacer(), bookBtn, createMuteButton());
+  // 소리 출처 패널(정글 .jungle-credits 스타일 재사용)
+  const credits = el('div', 'jungle-credits');
+  credits.hidden = true;
+  credits.innerHTML = '<h3>생물 소리 출처</h3><p>Wikimedia Commons 녹음을 잘라 다듬어 사용했어요. 다른 소리는 직접 만든 합성음이에요.</p>';
+  const creditList = el('ul');
+  for (const [name, who, lic] of CREDITS) {
+    const li = el('li');
+    li.textContent = name + ' — ' + who + ' (' + lic + ')';
+    creditList.appendChild(li);
+  }
+  credits.appendChild(creditList);
+  credits.appendChild(button('닫기', () => (credits.hidden = true)));
+  const info = button('ⓘ', () => (credits.hidden = !credits.hidden));
+  info.setAttribute('aria-label', '소리 출처');
+  topbar.append(button('← 허브', () => (location.hash = '#/')), lightBtn, spacer(), bookBtn, info, createMuteButton());
   hint.textContent = '십자로 방향·위아래 · ▲▼ 앞뒤 · 🦀 집게로 보물 캐기 · 💡 라이트';
   screen.append(topbar, stage, hint);
   container.appendChild(screen);
@@ -70,7 +85,7 @@ export function mount(container) {
   const clawBtn = mkBtn('claw', '🦀', '집게', 'ocean-claw');
   padL.append(...moveBtns.slice(0, 4));
   padR.append(clawBtn, moveBtns[4], moveBtns[5]);
-  stage.append(padL, padR, book, toast, bubbles);
+  stage.append(padL, padR, book, toast, bubbles, credits);
 
   // ---------- three ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -170,9 +185,12 @@ export function mount(container) {
     flyEmojis(yields);
     later(renderBookBtn, 900);
     if (!book.hidden) renderBook();
+    playCollect(r.newKinds.length > 0);
     if (r.newKinds.length) showToast('새로 발견! ' + r.newKinds.map((id) => KIND[id].emoji + ' ' + KIND[id].name).join(', '));
   }
   const quality = createQualityMonitor();
+  loadCreatureSounds();
+  const seaSound = createSeaSound();
 
   // ---------- 입력 상태 ----------
   const debug = { drive: null, camFix: null }; // 개발용(헤드리스 스크립트가 입력·고정 카메라 주입)
@@ -212,7 +230,7 @@ export function mount(container) {
   };
   window.addEventListener('blur', releaseAll);
   const onVisibility = () => {
-    if (document.hidden) releaseAll();
+    if (document.hidden) { seaSound.silence(); releaseAll(); }
     else quality.reset();
   };
   document.addEventListener('visibilitychange', onVisibility);
@@ -228,8 +246,9 @@ export function mount(container) {
 
   const doClaw = () => {
     unlock();
-    pressClaw(claw, sub, sea.items);
+    if (pressClaw(claw, sub, sea.items)) playClaw('extend');
   };
+  let prevClawPhase = 'idle';
   const onClawDown = (e) => {
     e.preventDefault();
     clawBtn.classList.add('on');
@@ -288,7 +307,9 @@ export function mount(container) {
       if (ray.ray.distanceSqToPoint(tmpC) < hr * hr && t < bestT) { best = c; bestT = t; }
     });
     if (!best) return null;
-    return pokeCreature(best);
+    const res = pokeCreature(best);
+    playCreature(res.sound);
+    return res;
   }
 
   // 키보드(PC)
@@ -340,8 +361,11 @@ export function mount(container) {
 
     // 소용돌이: 빙글빙글 도는 동안은 조작 무시
     const spinning = isSpinning(vortexState);
-    stepSub(sub, spinning ? NO_INPUT : readInput(), sea, dt);
+    const inp = spinning ? NO_INPUT : readInput();
+    stepSub(sub, inp, sea, dt);
+    seaSound.update({ speed: Math.min(1, Math.abs(inp.move) + Math.abs(inp.turn) * 0.4), lift: Math.abs(inp.lift), depth: -sub.y }, dt);
     const vev = stepVortex(vortexState, sub, sea.vortices, dt);
+    if (vev.captured) playVortex();
     bubbles.classList.toggle('on', isSpinning(vortexState) && vortexState.t > VORTEX.spinTime - 0.35);
     if (vev.teleported) {
       bubbles.classList.add('on');
@@ -354,7 +378,9 @@ export function mount(container) {
 
     // 집게
     const ev = stepClaw(claw, dt);
-    if (ev.tugged) items.wiggle(ev.tugged);
+    if (prevClawPhase === 'grab' && claw.phase !== 'grab') playClaw('clack');
+    prevClawPhase = claw.phase;
+    if (ev.tugged) { items.wiggle(ev.tugged); playClaw('tug'); }
     if (ev.grabbed) {
       carried = ev.grabbed;
       const m = items.modelOf(carried);
@@ -423,10 +449,11 @@ export function mount(container) {
   loop.start();
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, vortexState, creatures, creatureModels, tapAt, getCol: () => col, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
+  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, vortexState, creatures, creatureModels, tapAt, getCol: () => col, loadedSounds, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
 
   return function unmount() {
     loop.stop();
+    seaSound.stop();
     document.removeEventListener('visibilitychange', onVisibility);
     ro.disconnect();
     window.removeEventListener('keydown', onKeyDown);
