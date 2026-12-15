@@ -218,12 +218,12 @@ chest→[coin,coin,coin,gem,gem] stuck 3 needsLight | crystal→[crystal] stuck 
   - `CLAW = { reach: 6, radius: 2.5, ahead: 1, hintRadius: 5, hintReach: 16, tExtend: 0.5, tGrab: 0.3, tRetract: 0.7 }` (합 1.5초)
   - `createClaw(): Claw` — `{ phase: 'idle'|'extend'|'grab'|'retract', t: 0, target: null, mode: null }` (`mode`: `'take'|'tug'|'miss'`)
   - `findTarget(sub, items): { item, hint: false } | { item, hint: true } | null` — 기준점 = 잠수함 앞 `ahead`m 수평 위치. 미수집 item 중 `dy = sub.y - item.y ∈ [-0.5, reach]` 이고 수평거리 ≤ `radius`인 가장 가까운 것 → `hint:false`. 없으면 `dy ≤ hintReach` 이고 수평거리 ≤ `hintRadius`인 가장 가까운 것 → `hint:true`. 둘 다 없으면 null.
-  - `pressClaw(claw, sub, items): boolean` — `phase !== 'idle'`이면 false(무시). 아니면 extend 시작. 대상(`hint:false`)이 있으면 `target` 고정, `mode` = `item.stuck > 0 ? 'tug' : 'take'`, 없으면 `mode = 'miss'`. true 반환.
+  - `pressClaw(claw, sub, items): boolean` — `phase !== 'idle'`이면 false(무시). 아니면 extend 시작. 대상(`hint:false`)이 있으면 `target` 고정, `mode` = `item.stuck > 1 ? 'tug' : 'take'`, 없으면 `mode = 'miss'`. true 반환.
   - `stepClaw(claw, dt): { grabbed: Item|null, tugged: Item|null, done: boolean }` — grab 단계 진입 순간: `take`면 `item.taken = true`, `grabbed = item`; `tug`면 `item.stuck -= 1`, `tugged = item`. retract가 끝나면 `done = true`, idle 복귀.
   - `clawExtent(claw): number` 0..1 (뷰 애니메이션용: extend 0→1, grab 1, retract 1→0)
   - `resetClaw(claw)` — 즉시 idle, target null.
 - 동작 중 잠수함이 움직여도 상태 기계는 그대로 진행(스펙 "동작 중 이동 가능").
-- `tug` 횟수가 0이 된 다음 press는 `take`가 된다(chest 3번째 누름에서 수집되는 게 아니라 **stuck 3이면 tug 3번 + take 1번**이 되지 않도록): `pressClaw`에서 `item.stuck > 1 ? 'tug' : 'take'`로 판정하고 tug 시 1 감소 — 즉 stuck 3 → 3번째 누름에 뽑힘. 테스트로 고정.
+- 박힌 물건 규칙: tug는 grab 순간 `stuck -= 1`. 따라서 stuck 3 → 1·2번째 누름 tug(3→2→1), 3번째 누름 take(뽑힘). 스펙의 "2~3번 눌러야 뽑힘"과 일치. 테스트로 고정.
 
 - [ ] **Step 1: 실패하는 테스트 작성**
   - `범위 안 가장 가까운 물건을 고른다` — 잠수함 y=-10, 앞 1m 아래 item 2개(y -14, -15.5) → 더 가까운 것.
