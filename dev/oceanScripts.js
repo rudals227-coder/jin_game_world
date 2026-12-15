@@ -6,6 +6,7 @@
 //   grab&type=chest&shot=mid       : 그 종류 하나 위로 잠수함을 옮기고 🦀 반복 → GRAB_OK <type> <press수> <도감 증가>, SAVE_OK
 //                                    shot=mid 이면 마지막 누름의 집는 순간에서 멈춤(캡처용)
 //   book                           : 도감 열기
+//   vortex                         : 비밀 장소로 가는 소용돌이로 들어가 SECRET_IN, 안의 소용돌이로 나와 SECRET_OUT
 // 결과는 console.log 로 남기고, 헤드리스 캡처는 마지막 화면을 찍는다.
 import { loadCollection, PICKUPS } from '../src/games/ocean/collection.js';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -95,6 +96,25 @@ export async function run(params) {
     console.log('GRAB_OK', type, presses, after - before, 'expect', PICKUPS[type].yields.length, it.taken);
     const saved = Object.values(loadCollection()).reduce((a, b) => a + b, 0);
     console.log(saved === after ? 'SAVE_OK' : 'SAVE_FAIL', saved, after);
+  } else if (name === 'vortex') {
+    const S = O.sea, s = O.sub;
+    const inSecret = () => Math.hypot(s.x - S.secret.x, s.z - S.secret.z) < S.secret.r;
+    const ride = (v) => {
+      // 소용돌이 6m 앞에서 바라보고 전진
+      s.x = v.x - 6; s.y = v.y; s.z = v.z; s.yaw = Math.PI / 2; s.speed = 0; s.vy = 0;
+      O.vortexState.phase = 'free';
+      O.snapCam();
+      O.debug.drive = { turn: 0, move: 1, lift: 0 };
+      for (let i = 0; i < 600 && O.vortexState.phase !== 'cooldown'; i++) frames(1);
+      O.debug.drive = null;
+      frames(40);
+    };
+    ride(S.vortices.find((v) => v.secret));
+    console.log(inSecret() ? 'SECRET_IN' : 'SECRET_IN_FAIL');
+    if (params.get('stay') !== '1') {
+      ride(S.vortices.find((v) => Math.hypot(v.x - S.secret.x, v.z - S.secret.z) < S.secret.r));
+      console.log(!inSecret() ? 'SECRET_OUT' : 'SECRET_OUT_FAIL');
+    } else { O.toggleLight(); frames(5); }
   } else if (name === 'book') {
     O.onBook();
   }

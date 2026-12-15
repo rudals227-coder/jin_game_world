@@ -10,7 +10,8 @@ import { DARK_DEPTH } from './ambience.js';
 import { buildWorld } from './world.js';
 import { buildSub, updateSubModel } from './models/sub.js';
 import { buildItems } from './models/items.js';
-import { CLAW, createClaw, findTarget, pressClaw, stepClaw, clawExtent } from './claw.js';
+import { CLAW, createClaw, findTarget, pressClaw, stepClaw, clawExtent, resetClaw } from './claw.js';
+import { VORTEX, createVortexState, stepVortex, isSpinning } from './vortex.js';
 import { KINDS, PICKUPS, loadCollection, saveCollection, addFinds, totalCount, foundKinds } from './collection.js';
 import { disposeBrickCache } from '../jungle/models/brick.js';
 import { createQualityMonitor } from '../jungle/quality.js';
@@ -40,6 +41,7 @@ export function mount(container) {
   book.hidden = true;
   const toast = el('div', 'ocean-toast');
   toast.hidden = true;
+  const bubbles = el('div', 'ocean-bubbles');
   topbar.append(button('← 허브', () => (location.hash = '#/')), lightBtn, spacer(), bookBtn, createMuteButton());
   hint.textContent = '십자로 방향·위아래 · ▲▼ 앞뒤 · 🦀 집게로 보물 캐기 · 💡 라이트';
   screen.append(topbar, stage, hint);
@@ -66,7 +68,7 @@ export function mount(container) {
   const clawBtn = mkBtn('claw', '🦀', '집게', 'ocean-claw');
   padL.append(...moveBtns.slice(0, 4));
   padR.append(clawBtn, moveBtns[4], moveBtns[5]);
-  stage.append(padL, padR, book, toast);
+  stage.append(padL, padR, book, toast, bubbles);
 
   // ---------- three ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -92,6 +94,7 @@ export function mount(container) {
 
   // ---------- 집게·도감 ----------
   const claw = createClaw();
+  const vortexState = createVortexState();
   let carried = null; // 집게에 들린 물건
   let col = loadCollection();
   const timers = new Set();
@@ -289,6 +292,7 @@ export function mount(container) {
   let clawView = 0; // 집게 동작 중엔 카메라가 살짝 위로 올라가 집게가 잘 보이게
   const isDown = (k) => held[k] || keys.has(k);
   const input = { turn: 0, move: 0, lift: 0 };
+  const NO_INPUT = { turn: 0, move: 0, lift: 0 };
   function readInput() {
     if (debug.drive) return debug.drive;
     input.turn = (isDown('left') ? 1 : 0) - (isDown('right') ? 1 : 0);
@@ -303,7 +307,19 @@ export function mount(container) {
     const dt = Math.min(rawDt, 0.05);
     time += dt;
 
-    stepSub(sub, readInput(), sea, dt);
+    // 소용돌이: 빙글빙글 도는 동안은 조작 무시
+    const spinning = isSpinning(vortexState);
+    stepSub(sub, spinning ? NO_INPUT : readInput(), sea, dt);
+    const vev = stepVortex(vortexState, sub, sea.vortices, dt);
+    bubbles.classList.toggle('on', isSpinning(vortexState) && vortexState.t > VORTEX.spinTime - 0.35);
+    if (vev.teleported) {
+      bubbles.classList.add('on');
+      later(() => bubbles.classList.remove('on'), 400);
+      if (carried) { collect(carried); carried = null; }
+      resetClaw(claw);
+      camSnap = true;
+      cam.yaw = sub.yaw;
+    }
 
     // 집게
     const ev = stepClaw(claw, dt);
@@ -327,7 +343,7 @@ export function mount(container) {
 
     // 카메라
     cam.sinceDrag += dt;
-    cam.yaw = lerpAngle(cam.yaw, sub.yaw, Math.min(1, dt * 3));
+    if (!spinning) cam.yaw = lerpAngle(cam.yaw, sub.yaw, Math.min(1, dt * 3));
     if (cam.sinceDrag > ORBIT_RETURN_DELAY && !pointers.size) {
       cam.orbitYaw = lerpAngle(cam.orbitYaw, 0, Math.min(1, dt * 1.5));
       cam.orbitPitch += (0 - cam.orbitPitch) * Math.min(1, dt * 1.5);
@@ -365,7 +381,7 @@ export function mount(container) {
   loop.start();
 
   // 개발용 디버그 훅(헤드리스 캡처 스크립트가 조작)
-  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, getCol: () => col, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
+  if (import.meta.env?.DEV) window.__ocean = { floor: (x, z) => floorAt(sea, x, z), sea, sub, cam, state, debug, held, camera, world, subModel, frame: update, toggleLight, doClaw, lightBtn, claw, items, onBook, vortexState, getCol: () => col, snapCam: () => { camSnap = true; cam.yaw = sub.yaw; } };
 
   return function unmount() {
     loop.stop();

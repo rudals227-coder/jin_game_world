@@ -32,6 +32,8 @@ export function buildWorld(sea, renderer) {
   scene.add(rays.group);
   const snow = buildSnow(rng);
   scene.add(snow.points);
+  const vortices = buildVortices(sea);
+  scene.add(vortices.group);
 
   const hemi = new THREE.HemisphereLight('#bfefff', '#2a4a5a', 1.6);
   const sun = new THREE.DirectionalLight('#fffbe8', 2);
@@ -55,6 +57,7 @@ export function buildWorld(sea, renderer) {
     kelp.uTime.value = time;
     rays.update(camPos, a.rays, time);
     snow.update(camPos, dt);
+    vortices.update(time);
   }
   update(sea.spawn);
 
@@ -217,6 +220,54 @@ function buildRays() {
         const u = m.userData;
         m.position.set(Math.round(cam.x / 60) * 60 + u.ox, SURFACE_Y, Math.round(cam.z / 60) * 60 + u.oz);
         m.scale.x = m.scale.z = 0.8 + 0.3 * Math.sin(time * 0.5 + u.ph);
+      }
+    },
+  };
+}
+
+// 소용돌이: 빙빙 도는 반투명 나선 리본 3겹 + 위로 오르는 거품
+function buildVortices(sea) {
+  const group = new THREE.Group();
+  const H = 8;
+  const ribbons = [0, 1, 2].map((i) => {
+    const pts = [];
+    for (let k = 0; k <= 60; k++) {
+      const t = k / 60, a = t * Math.PI * 6 + (i * Math.PI * 2) / 3, r = 1 + t * 3.5;
+      pts.push(new THREE.Vector3(Math.sin(a) * r, -H / 2 + t * H, Math.cos(a) * r));
+    }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.18, 6, false);
+  });
+  const mat = new THREE.MeshBasicMaterial({ color: '#c8f4ff', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  const BUB = 40;
+  const bubGeo = new THREE.SphereGeometry(0.12, 6, 4);
+  const bubMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7 });
+  const spins = [];
+  const bubbles = [];
+  for (const v of sea.vortices) {
+    const g = new THREE.Group();
+    g.position.set(v.x, v.y, v.z);
+    const spin = new THREE.Group();
+    for (const geo of ribbons) spin.add(new THREE.Mesh(geo, mat));
+    g.add(spin);
+    const bm = new THREE.InstancedMesh(bubGeo, bubMat, BUB);
+    g.add(bm);
+    group.add(g);
+    spins.push(spin);
+    bubbles.push({ mesh: bm, seeds: Array.from({ length: BUB }, (_, i) => [((i * 0.618) % 1) * Math.PI * 2, (i * 0.37) % 1, 0.5 + ((i * 0.71) % 1) * 3]) });
+  }
+  const m4 = new THREE.Matrix4();
+  return {
+    group,
+    update(time) {
+      for (const s of spins) s.rotation.y = -time * 2.2;
+      for (const b of bubbles) {
+        b.seeds.forEach(([a, ph, r], i) => {
+          const t = (ph + time * 0.25) % 1;
+          const ang = a + time * 2;
+          m4.makeTranslation(Math.sin(ang) * r * (1 - t * 0.5), -H / 2 + t * H, Math.cos(ang) * r * (1 - t * 0.5));
+          b.mesh.setMatrixAt(i, m4);
+        });
+        b.mesh.instanceMatrix.needsUpdate = true;
       }
     },
   };
