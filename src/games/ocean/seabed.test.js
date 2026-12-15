@@ -89,3 +89,13 @@ for (const seed of SEEDS) {
     }
   });
 }
+
+// 리뷰 지적: 소용돌이가 스폰 바로 옆이면 시작하자마자 깊은 곳으로 빨려 감(약 1% 지도)
+test('소용돌이는 스폰에서 끌림 반경(9m)+여유 밖', () => {
+  for (const seed of [1, 2, 3, 42, 188, 202, 207]) {
+    const sea = seed <= 3 ? seas.get(seed) : generateSeabed(seed);
+    for (const v of sea.vortices) {
+      assert.ok(Math.hypot(v.x - sea.spawn.x, v.z - sea.spawn.z) >= 15, `seed ${seed} vortex ${v.uid}`);
+    }
+  }
+});

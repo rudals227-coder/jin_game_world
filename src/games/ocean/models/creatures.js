@@ -3,9 +3,26 @@
 import * as THREE from 'three';
 import { ACT_TIME } from '../creatures.js';
 
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...extra });
+// 같은 색 재질·같은 크기 상자는 모듈 전체에서 공유(생물 수백 개라 GPU 상태 전환·메모리 절약).
+// 정리는 unmount의 disposeScene이 맡고, 다음 mount를 위해 disposeCreatureCache로 캐시를 비운다.
+const matCache = new Map(), geoCache = new Map();
+const mat = (color) => {
+  if (!matCache.has(color)) matCache.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true }));
+  return matCache.get(color);
+};
+const boxGeo = (w, h, d) => {
+  const k = w + ',' + h + ',' + d;
+  if (!geoCache.has(k)) geoCache.set(k, new THREE.BoxGeometry(w, h, d));
+  return geoCache.get(k);
+};
+export function disposeCreatureCache() {
+  for (const m of matCache.values()) m.dispose();
+  for (const g of geoCache.values()) g.dispose();
+  matCache.clear();
+  geoCache.clear();
+}
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const mesh = new THREE.Mesh(boxGeo(w, h, d), m);
   mesh.position.set(x, y, z);
   return mesh;
 };

@@ -193,7 +193,7 @@ export function generateSeabed(seed) {
   const deepGen = withY(() => ringPoint(135, 178));
   const deepOk = (p) => zoneAt(sea, p.x, p.z) === ZONE.DEEP && secretDist(p.x, p.z) > 45 && waterOk(p);
   const shallowGen = withY(() => ringPoint(20, 70));
-  const shallowOk = (p) => zoneAt(sea, p.x, p.z) === ZONE.SHALLOW && waterOk(p);
+  const shallowOk = (p) => zoneAt(sea, p.x, p.z) === ZONE.SHALLOW && waterOk(p) && !nearSpawn(p, 15); // 시작하자마자 빨려 들지 않게
   const spots = [
     { from: [shallowGen, shallowOk], to: [deepGen, deepOk], secret: false },
     { from: [deepGen, deepOk], to: [shallowGen, shallowOk], secret: false },

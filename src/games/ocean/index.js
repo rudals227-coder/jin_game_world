@@ -10,7 +10,7 @@ import { DARK_DEPTH } from './ambience.js';
 import { buildWorld } from './world.js';
 import { buildSub, updateSubModel } from './models/sub.js';
 import { buildItems } from './models/items.js';
-import { buildCreature, animateCreature } from './models/creatures.js';
+import { buildCreature, animateCreature, disposeCreatureCache } from './models/creatures.js';
 import { spawnCreatures, stepCreatures, pokeCreature } from './creatures.js';
 import { CREDITS, loadCreatureSounds, loadedSounds, playCreature, createSeaSound, playClaw, playCollect, playVortex } from './sounds.js';
 import { CLAW, createClaw, findTarget, pressClaw, stepClaw, clawExtent, resetClaw } from './claw.js';
@@ -480,6 +480,7 @@ export function mount(container) {
     disposeScene(scene);
     world.dispose();
     disposeBrickCache();
+    disposeCreatureCache();
     renderer.dispose();
     renderer.forceContextLoss();
     if (window.__ocean) delete window.__ocean;
